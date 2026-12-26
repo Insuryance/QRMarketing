@@ -1,4 +1,4 @@
-import { draw, raster, toSVG, onPaper, svgOnPaper, runChecks, autoPlan, makeStrictDecoder, makeWasmDecoder } from './index.js';
+import { onTile, draw, raster, toSVG, onPaper, svgOnPaper, runChecks, autoPlan, makeStrictDecoder, makeWasmDecoder } from './index.js';
 import decodeQR from '../vendor/qr/decode.js';
 
 const $ = (id) => document.getElementById(id);
@@ -18,7 +18,7 @@ const KIND = {
 };
 const SAMPLES = ['wordmark', 'roastery', 'shield', 'heart', 'orbit', 'leafmark'];
 const KEY = 'logo-qr';
-let part = 0, image = null, name = 'logo', current = null, items = null, manual = false, run = 0;
+let part = 0, original = null, image = null, name = 'logo', current = null, items = null, manual = false, run = 0;
 
 const store = {
   get() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } },
@@ -41,10 +41,17 @@ async function loadImage(url, label) {
   c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
   const g = c.getContext('2d', { willReadFrequently: true });
   g.drawImage(el, 0, 0, c.width, c.height);
-  image = g.getImageData(0, 0, c.width, c.height);
+  original = g.getImageData(0, 0, c.width, c.height);
+  dress();
   name = label.replace(/\.\w+$/, '').replace(/[^\w-]+/g, '-') || 'logo';
   $('thumb').src = c.toDataURL();
   $('fname').textContent = label;
+}
+
+/** The logo as given, or on a tile when that is switched on. */
+function dress() {
+  $('tiles').hidden = !$('tile').checked;
+  if (original) image = $('tile').checked ? onTile(original, { colour: $('tcolour').value, mark: $('white').checked ? '#fff' : null }) : original;
 }
 
 function paint(canvas, img) {
@@ -160,6 +167,7 @@ $('panel').addEventListener('submit', (e) => { e.preventDefault(); update(); });
 $('file').addEventListener('change', (e) => { useFile(e.target.files[0]); e.target.value = ''; });
 $('link').addEventListener('input', () => later(450));
 $('shape').addEventListener('change', () => { manual = false; later(0); });
+for (const n of ['tile', 'tcolour', 'white']) $(n).addEventListener('change', () => { part = 0; manual = false; dress(); later(0); });
 $('spread').addEventListener('change', () => { manual = false; later(0); });
 $('detail').addEventListener('change', () => { manual = false; later(0); });
 $('strength').addEventListener('input', () => { manual = true; later(120); });

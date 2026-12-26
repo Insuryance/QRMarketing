@@ -61,7 +61,11 @@ export function searchSpots(masks, { text, head }, { from, to }, keep = 6, floor
       // Readers use the small fourth mark to correct for tilt, so it is worth having on ink.
       const mark = v === 1 ? 1 : box(x + (N - 9) * mod, y + (N - 9) * mod, 5 * mod) / (25 * mod * mod);
       const slack = (spare - empty * dataModules) / dataModules;
-      const value = Math.log(mod / L) - stray * 1.1 + mark * markWeight + Math.min(0, slack - 0.05) * 9 - lean
+      // The dotted timing lines join the markers. Strict readers count cells along them, so a code
+      // whose timing lines fall off the ink is one that many phones will never read.
+      const run = (N - 14) * mod, line = run * mod;
+      const timing = (2 - box(x + f, y + 6 * mod, run, mod) / line - box(x + 6 * mod, y + f, mod, run) / line) / 2;
+      const value = Math.log(mod / L) - stray * 1.1 + mark * markWeight + Math.min(0, slack - 0.05) * 9 - lean - timing * 5
         - 0.03 * Math.max(0, 0.5 * strip * (N - 9) * (1 - box(x + S - strip * mod, y + 9 * mod, strip * mod, S - 9 * mod) / (strip * mod * (S - 9 * mod))) - soak);
       return { x, y, mod, version: v, deg: mask.deg, mask, value, stray, slack };
     };

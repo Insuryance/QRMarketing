@@ -3,12 +3,31 @@
     python3 test/phone_bench.py <folder> <links.json> [wechat model folder]
 
 Unlike scan_bench.py, small codes get no help here: a logo is always seen at the same width.
-Uses ZXing, ZBar, jsQR, a strict reader (@paulmillr/qr) and, when its models are given,
-WeChat's phone scanner.
+Forgiving readers: ZXing, ZBar, jsQR and, when its models are given, WeChat's phone scanner.
+Strict readers: @paulmillr/qr, OpenCV's two detectors and, when installed, BoofCV (pip install
+pyboof, needs Java). Judge a design by the strict ones: codes that only passed the forgiving
+readers did not scan on a real phone.
 """
 import json, pathlib, shutil, subprocess, sys, tempfile
 import cv2, numpy as np, zxingcpp
 from pyzbar import pyzbar
+try:
+    import pyboof
+    boof = pyboof.FactoryFiducial(np.uint8).qrcode()
+except Exception:
+    boof = None
+classic, aruco = cv2.QRCodeDetector(), cv2.QRCodeDetectorAruco()
+
+def strict_reads(g, want, tmp):
+    out = {}
+    for name, d in (('opencv', classic), ('aruco', aruco)):
+        try: out[name] = d.detectAndDecode(g)[0].lower() == want
+        except cv2.error: out[name] = False
+    if boof:
+        cv2.imwrite(str(tmp / 'b.png'), g)
+        boof.detect(pyboof.load_single_band(str(tmp / 'b.png'), np.uint8))
+        out['boof'] = want in [d.message.lower() for d in boof.detections]
+    return out
 
 def frame(path, width, blur, tilt, turn, light, seed):
     im = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
@@ -45,7 +64,7 @@ def main(folder, links, models=None):
         want = links.get(f.stem); want = want[0] if isinstance(want, list) else want
         if not want: continue
         want = want.lower()  # host names may travel in capitals
-        r = rows[f.stem] = dict(zxing=0, zbar=0, wechat=0, jsqr=0, strict=0)
+        r = rows[f.stem] = dict(zxing=0, zbar=0, wechat=0, jsqr=0, strict=0, opencv=0, aruco=0, **({'boof': 0} if boof else {}))
         for i, shot in enumerate(SHOTS):
             im = frame(f, *shot, i)
             # Readers see brightness, as a phone does. (Handing ZBar a colour-swapped image
@@ -54,6 +73,7 @@ def main(folder, links, models=None):
             r['zxing'] += want in [q.text.lower() for q in zxingcpp.read_barcodes(im)]
             r['zbar'] += want in [q.data.decode(errors='replace').lower() for q in pyzbar.decode(g, symbols=[pyzbar.ZBarSymbol.QRCODE])]
             r['wechat'] += bool(wc) and want in [t.lower() for t in wc.detectAndDecode(im)[0]]
+            for k, hit in strict_reads(g, want, tmp).items(): r[k] += hit
             g.tofile(tmp / f'{len(frames)}.raw')
             frames.append(dict(i=len(frames), w=g.shape[1], h=g.shape[0])); keys.append((f.stem, want))
     (tmp / 'm.json').write_text(json.dumps(frames))
@@ -63,7 +83,8 @@ def main(folder, links, models=None):
         rows[name]['strict'] += (b or '').lower() == want
     shutil.rmtree(tmp)
     for name, r in rows.items():
-        print(f'{name:26}', '  '.join(f'{k} {v:2}' for k, v in r.items()), f'  total {sum(r.values())} of {len(SHOTS) * len(r)}')
+        hard = [r[k] for k in ('strict', 'opencv', 'aruco', 'boof') if k in r]
+        print(f'{name:26}', '  '.join(f'{k} {v:2}' for k, v in r.items()), f'  strict {sum(hard)} of {len(SHOTS) * len(hard)}  all {sum(r.values())} of {len(SHOTS) * len(r)}')
     return rows
 
 if __name__ == '__main__':

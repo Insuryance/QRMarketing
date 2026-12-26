@@ -45,30 +45,43 @@ Open http://localhost:8080, then:
 1. **Choose a logo**: PNG, SVG or JPG. A PNG or SVG with a transparent background works best.
 2. **Type the link it opens**, such as `yourcompany.com`. Keep it short.
 3. **Look at the preview.** The scan checks run by themselves. If one fails, move the **Balance** slider, or set the dots to **Large**.
-4. For lettering, choose where the code goes: **Best scan**, **Whole logo** or **One part**.
-5. **Save PNG** for posts and websites, or **Save SVG** for print.
-6. **Scan the saved file with a real phone** before you share it.
+4. Thin logo? Tick **Place the logo on a coloured tile** and pick the brand colour.
+5. For lettering, choose where the code goes: **Best scan**, **Whole logo** or **One part**.
+6. **Save PNG** for posts and websites, or **Save SVG** for print.
+7. **Scan the saved file with a real phone** before you share it.
 
 It is a static site with no account. Logos never leave the browser.
 
 **Or make one from the command line**
 
-The logos behind the examples are in `examples/logos`, so you can try it straight away:
+The bare logos behind the examples are in `examples/logos`, so you can rebuild every one:
 
 ```sh
-node bin/qrlogo.mjs examples/logos/meta.png https://www.meta.com -o meta-qr.png --paper
+node bin/qrlogo.mjs examples/logos/google.png  https://google.com   -o google-qr.png  --post
+node bin/qrlogo.mjs examples/logos/dominos.png https://dominos.com  -o dominos-qr.png --post
+node bin/qrlogo.mjs examples/logos/meta.png    https://www.meta.com -o meta-qr.png    --post --tile "#0064E0" --mark "#FFFFFF"
+node bin/qrlogo.mjs examples/logos/amazon.png  https://amazon.com   -o amazon-qr.png  --post --tile "#232F3E" --mark "#FFFFFF"
+node bin/qrlogo.mjs examples/logos/walmart.png https://walmart.com  -o walmart-qr.png --post --tile "#0053E2" --fill 0.72
 ```
 
 Then use your own:
 
 ```sh
-node bin/qrlogo.mjs logo.png yourcompany.com -o out.png --paper
-node bin/qrlogo.mjs logo.png yourcompany.com -o out.svg --shape circle --detail 8
+node bin/qrlogo.mjs logo.png yourcompany.com -o out.png --post
 ```
 
-It prints whether each of the five scan checks passed. Of the examples, Google misses the strict dim-light check; the other four pass all five.
+It prints whether each of the five scan checks passed.
 
-**Get the look of the examples.** Google, Meta, Amazon and Walmart are thin or open marks, so each was first placed on a rounded square in white or a brand colour, like an app icon. Do that in any design tool, let the logo take up about two thirds of the width, export a PNG, and use that as your logo. The code then has the entire tile to fill, and the logo stays clear. Domino's needed no tile.
+### Inside the logo, or on a tile?
+
+| | Inside the logo | On a tile |
+|---|---|---|
+| Looks like | The logo itself, with the code in its thickest part (Google above) | An app icon, with the code filling it (Meta, Amazon, Walmart above) |
+| Choose it when | The logo has a wide solid area | The logo is thin, open or lettering |
+| Scanning | Good, but the code is small, so show the logo large | **Best** |
+| How | Nothing to add, or `--shape inside` | `--tile "#0053E2"`, or tick **Place the logo on a coloured tile** |
+
+If a phone struggles with an inside code, switch to a tile.
 
 ### Command line options
 
@@ -77,7 +90,11 @@ It prints whether each of the five scan checks passed. Of the examples, Google m
 | `--shape` | `auto`, `inside` (in the ink), `outline` (fill the shape), `circle`, `square` | `auto` |
 | `--part` | `1`, `2`, ... puts one code in that letter or tile, in reading order | off |
 | `--spread` | `auto` (one sure code) or `whole` (every part) | `auto` |
+| `--tile` | Places the logo on a rounded square in this colour, such as `"#0053E2"` | off |
+| `--mark` | With `--tile`: redraws the logo in one colour, such as `"#FFFFFF"` | own colours |
+| `--fill` | With `--tile`: how much of the tile the logo spans | `0.62` |
 | `--paper` | Adds a white background with a margin | off |
+| `--post` | The same, but square, ready for X or Instagram | off |
 | `--detail` | QR version, 4 to 20. Higher means finer dots | `6` |
 | `--level` | Error correction `L`, `M`, `Q`, `H`. Higher survives more damage, but follows the logo less | `M` |
 | `--strength` | 0 (clearest logo) to 1 (easiest scan) | chosen by scan checks |
@@ -93,7 +110,7 @@ This project follows from one idea: **work out what a camera needs, protect exac
 |---|---|---|
 | **Three corner markers** | Tell the camera "a QR code is here" and which way up it is | No. Never damage these |
 | **Alignment mark** (small fourth square, from version 2 up) | Pins down the far corner so tilt can be corrected | No |
-| **Timing lines** (dotted lines between markers) | Help count the cells | Usually safe to lose |
+| **Timing lines** (dotted lines between markers) | Help count the cells | No. Forgiving readers cope without them, strict ones stop |
 | **Format bits** (beside the markers, stored twice) | Say which mask and error correction level were used | One of the two copies |
 | **Data cells** | The link | Only as far as error correction allows |
 | **Padding cells** | Filler after the link. Readers skip it | Yes. **This is where the logo goes** |
@@ -113,66 +130,77 @@ This project follows from one idea: **work out what a camera needs, protect exac
 
 If any one step fails, nothing happens. The phone gives no error, it just keeps looking.
 
-### What we measured
+### What a real phone taught us
 
-Theory says what should matter. These tests say how much. We took one ordinary code (version 5, level L), damaged it one way at a time and photographed it 12 ways in simulation with 5 different scanners, so 60 is perfect.
+An early version scored 47 to 60 out of 60 with five scanners, and then **did not scan on a real phone**. Those scanners were too forgiving. Adding three strict readers (OpenCV's two detectors and BoofCV) showed the problem at once: they read a plain QR code 35 times in 36, and our decorated ones close to 0.
 
-| Change to an ordinary code | Reads of 60 |
+Changing one thing at a time on the same code (an app-icon tile, 36 photographs) showed why:
+
+| What was drawn | Reads of 36 |
 |---|---|
-| None | 60 |
-| Timing lines removed | 60 |
-| One copy of the format bits removed | 60 |
-| No quiet zone, on solid dark or a busy pattern (markers keep a thin light rim) | 60 |
-| Stretched up to 1.35 to 1 | 60 |
-| Stretched to 1.55 to 1 | 58 |
-| 8 data cells wrong | 60 |
-| 16 data cells wrong (more than level L can repair) | **0** |
-| **Alignment mark removed** | **35** |
+| Rounded markers, dots, no border | 0 |
+| Square markers | 12 |
+| Square markers, whole cells | 24 |
+| Square markers, whole cells, a clear border one cell wide | **36** |
 
-And on real logos:
+The same test on codes inside a logo's strokes (the two OpenCV readers, 12 photographs each):
 
-| Change | Before | After |
-|---|---|---|
-| Whole cells instead of cells cut by the logo's curves (one code across an open loop) | 26 | 45 |
-| The same loop, with bigger cells and its best orientation too | 37 | 51 |
-| One strong code in a word instead of four | 32 | 43 |
-
-(Rows were measured at slightly different picture sizes, so compare within a row.)
+| What was drawn | Reads of 24 |
+|---|---|
+| Complete code | 18 |
+| Data cells missing within what error correction can repair | 18 |
+| **Timing lines missing, everything else complete** | **2** |
+| Stretched up to 1.35 to 1 | 23 |
 
 ### The rules this gives us
 
-1. **Never damage the three markers or the alignment mark.** They must land on solid ink.
-2. **One cell, one brightness.** Inside the code, cells that the logo's edge would cut in two are squared off. Thin slivers are left alone, which keeps curves smooth.
-3. **Big cells beat clever ones.** Use the smallest version that fits. Short links help.
-4. **Put the logo in the padding, not in the error correction.** Error correction is for dirt, glare and creases.
-5. **One code per picture.** Several codes compete for the camera's attention.
-6. **Brightness, not colour.** Dark ink on a light background.
-7. **Do not trust one scanner.** Early versions passed two forgiving scanners and failed on a real phone. The app now needs a strict reader to agree as well.
+1. **Never damage the markers, the alignment mark or the timing lines.** They must land on solid ink.
+2. **Square markers.** Rounding their corners is the quickest way to lose strict readers.
+3. **Whole cells, not dots.** They may shrink to about 80% over the artwork, not less.
+4. **A clear border, one cell wide,** all the way round. Decoration can start outside it.
+5. **Big cells beat clever ones.** Use the smallest version that fits. Short links help.
+6. **Put the logo in the padding, not in the error correction.** Error correction is for dirt, glare and creases.
+7. **One code per picture.** Several codes compete for the camera's attention.
+8. **Brightness, not colour.** Dark ink on a light background.
+9. **Judge by strict readers, then by a real phone.** A pass from a forgiving scanner proves little.
 
 ## How this project applies it
 
 1. **Look at the logo.** `analyse()` in `src/compose.js` decides what it is. A *badge* has a solid outline with room for a code. *Strokes* are lettering or an open symbol. *Light* artwork has no ink to work with and goes on a dark plate.
 2. **Spare capacity.** `src/qr.js` uses the part of a QR that readers skip. Everything after the link is padding, so those bits are free to choose. Gaussian elimination over the Reed-Solomon code picks values that put dark and light modules where we want them, without spending error correction.
-3. **Badges.** The code fills the shape. It may tilt 45 degrees or turn so its corner markers miss lettering. Dots are drawn only where the code disagrees with the artwork.
-4. **Strokes.** `src/inside.js` searches orientations, sizes and positions for spots where the corner markers, and the edge that spells the link, land on solid ink. Spare capacity then blanks every module outside the ink. Host names may travel in capitals, which browsers treat the same, because that packs tighter. Format bits are stored twice, so only one copy has to land on ink. `src/strokes.js` then offers two layouts:
+3. **Badges.** The code fills the shape. It may tilt 45 degrees or turn so its corner markers miss lettering. Cells are drawn only where the code disagrees with the artwork.
+4. **Strokes.** `src/inside.js` searches orientations, sizes and positions for spots where the corner markers, the timing lines, and the edge that spells the link all land on solid ink. Spare capacity then blanks every module outside the ink. Host names may travel in capitals, which browsers treat the same, because that packs tighter. Format bits are stored twice, so only one copy has to land on ink. `src/strokes.js` then offers two layouts:
    - **Best scan** (default): one code across the entire symbol when its shape allows, stretched up to 1.5 to 1 to match. Otherwise one code in the part that reads best.
    - **Whole logo:** as above, but if no single code fits, one in every letter or tile that can hold it. It looks more even and scans less surely.
    - **One part:** a single code in the letter, tile or side you pick.
 
-   The curved or slanted edges inside the code are then snapped to its grid (rule 2).
+   The curved or slanted edges inside the code are then snapped to its grid (rule 3).
 5. **Checks.** `src/verify.js` views the finished logo straight on, small, out of focus, tilted and in dim light with two readers: ZXing, and the stricter `@paulmillr/qr`. A check passes only when both read it. For lettering, several positions are photographed and the one read most often wins.
 
 ## Tested
 
-`npm test` covers the encoder, the sample logos and the rule that a wordmark's code stays inside its letters. `test/phone_bench.py` photographs each whole logo 12 ways with 5 scanners (ZXing, ZBar, WeChat's phone scanner, jsQR and a strict reader). Reads of 60:
+`npm test` covers the encoder, the sample logos and the rule that a wordmark's code stays inside its letters.
 
-| | Reads |
-|---|---|
-| Ordinary QR code | 60 |
-| Solid sample logos | 43 to 55 |
-| Wordmark sample, code inside a letter | 27 |
+`test/phone_bench.py` photographs each whole logo 12 ways with 8 scanners. Four are forgiving (ZXing, ZBar, jsQR, WeChat's) and four strict (`@paulmillr/qr`, two from OpenCV, BoofCV):
 
-`test/scan_bench.py` is an older, gentler test. The encoder's plain output matches the Python `qrcode` library bit for bit. The brand logos in `examples/` are trademarks of their owners and are there only to show the result.
+| | Strict readers, of 48 | All, of 96 |
+|---|---|---|
+| Meta, Amazon, Walmart (tile) | 45 to 47 | 93 to 95 |
+| Google (inside the G) | 43 | 89 |
+| Domino's (inside one tile) | 39 | 87 |
+| Solid sample logos | 40 to 45 | 88 to 93 |
+| Wordmark sample, code inside one letter | **14** | 29 |
+
+The wordmark is the weak spot: a code inside one letter of a long word is tiny. Put wordmarks on a tile.
+
+Run it on your own images:
+
+```sh
+pip install opencv-python zxing-cpp pyzbar pyboof numpy   # pyzbar needs the zbar library, pyboof needs Java
+python3 test/phone_bench.py examples examples/links.json
+```
+
+WeChat's scanner is optional and needs its model files. `test/scan_bench.py` is an older, gentler test. The encoder's plain output matches the Python `qrcode` library bit for bit. The brand logos in `examples/` are trademarks of their owners and are there only to show the result.
 
 These are simulations: **always test the final file on real iPhones and Android phones.**
 
@@ -184,7 +212,7 @@ No. The link is stored in the picture itself. There is no redirect service, acco
 
 - **Keep the link short.** Every character uses bits that could have followed the logo.
 - **Print a link you control** (`yourcompany.com/go`) that redirects. A printed code cannot be changed; a redirect can, and it lets you count scans.
-- Bold, high-contrast logos work best. Fine print inside a logo will pick up dots.
+- Bold, high-contrast logos work best. Fine print inside a logo will pick up cells.
 - **Give lettering codes room.** The code sits in a small part of the word, so a wordmark needs to be larger than a badge: often 60 to 110 mm wide, against 25 to 40 mm. The app shows the minimum for each logo.
 - Put lettering codes on white or a light colour. They do not scan on dark backgrounds.
 

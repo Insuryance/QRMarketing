@@ -1,6 +1,7 @@
 import { plan, analyse, draw, raster, toSVG, onPaper, svgOnPaper, normaliseLink } from './compose.js';
 import { check, CHECKS, PHONE, makeStrictDecoder, makeWasmDecoder } from './verify.js';
-export { plan, analyse, draw, raster, toSVG, onPaper, svgOnPaper, normaliseLink, check, CHECKS, makeStrictDecoder, makeWasmDecoder };
+import { onTile } from './tile.js';
+export { onTile, plan, analyse, draw, raster, toSVG, onPaper, svgOnPaper, normaliseLink, check, CHECKS, makeStrictDecoder, makeWasmDecoder };
 
 // Starts above zero on purpose: a print run needs headroom beyond the bare minimum.
 export const STEPS = [0.3, 0.45, 0.6, 0.8, 1];

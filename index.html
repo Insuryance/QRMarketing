@@ -57,6 +57,7 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--ink);cursor
 .save button:disabled{opacity:.4;cursor:default}
 #msg{margin:0;font-weight:500}#msg:empty{display:none}
 #msg.bad{color:light-dark(#b3150b,#ff8f84)}
+#tiles[hidden]{display:none!important}
 </style>
 <form id="panel" novalidate>
   <h1>Turn your logo into the QR code</h1>
@@ -69,6 +70,11 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--ink);cursor
   <div>
     <label class="lab" for="link">Link it opens</label>
     <input id="link" type="text" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false" placeholder="yourcompany.com/offer">
+  </div>
+  <div>
+    <label class="paper"><input type="checkbox" id="tile"> <span>Place the logo on a coloured tile<br><small>Like an app icon. Gives a thin logo more room for the code.</small></span></label>
+    <div id="tiles" hidden style="display:flex;gap:18px;margin-top:10px;flex-wrap:wrap"><label class="paper"><input type="color" id="tcolour" value="#0053e2" style="width:44px;height:32px;padding:0"> <span>Tile</span></label>
+      <label class="paper"><input type="checkbox" id="white"> <span>Make the logo white</span></label></div>
   </div>
   <fieldset><legend>Where the code goes</legend>
     <div class="seg" id="shape">

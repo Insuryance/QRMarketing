@@ -140,11 +140,14 @@ function settle(S, ink, c, link) {
   });
   const out = { N, grid, code, version: c.version, deg: c.deg, marked: true };
   if (c.version > 1) for (let y = N - 9; y < N - 4; y++) for (let x = N - 9; x < N - 4; x++) if (!code.inside[y * N + x]) out.marked = false;
+  // Cells of the timing lines that would have to be left out because there is no ink for them.
+  out.gaps = 0;
+  for (let i = 8; i < N - 8; i++) for (const q of [6 * N + i, i * N + 6]) if (code.qr.dark[q] && !code.inside[q]) out.gaps++;
   out.mod = Math.min(Math.hypot(grid[0], grid[1]), Math.hypot(grid[2], grid[3]));
   let tone = 0, n = 0;
   for (let y = 0; y < N; y += 2) for (let x = 0; x < N; x += 2) if (code.inside[y * N + x]) { tone += gray(...colour(S, out, x, y, 1)); n++; }
   out.tone = tone / (n || 1);
-  out.rank = Math.log(out.mod / Math.max(S.w, S.h)) - code.stray.size * 0.05 - c.stray * 0.9 - (out.marked ? 0 : 1) - Math.max(0, out.tone - 70) / 90 - (c.deg % 90 ? 0.1 : 0);
+  out.rank = Math.log(out.mod / Math.max(S.w, S.h)) - code.stray.size * 0.05 - c.stray * 0.9 - (out.marked ? 0 : 1) - out.gaps * 0.8 - Math.max(0, out.tone - 70) / 90 - (c.deg % 90 ? 0.1 : 0);
   return out;
 }
 
@@ -203,7 +206,7 @@ export function layouts(src, text, { detail = 6, spread = 'auto', section = 0 } 
     list = inPart(Math.min(section, S.sections.length - 1), compact(text)).slice(0, 12).map((c) => [c]);
   } else {
     for (const link of [{ text, head: 0 }, compact(text)]) {
-      const fits = spotsFor(S, S.ink, all, link, detail, { span: true }).filter((c) => c.marked && c.code.stray.size <= 8), per = {};
+      const fits = spotsFor(S, S.ink, all, link, detail, { span: true }).filter((c) => c.marked && !c.gaps && c.code.stray.size <= 8), per = {};
       // Which corner goes without a marker changes how well it reads, so try every orientation.
       list = fits.filter((c) => (per[c.deg] = (per[c.deg] || 0) + 1) <= 3).slice(0, 12).map((c) => [c]);
       if (list.length) break;
@@ -211,7 +214,7 @@ export function layouts(src, text, { detail = 6, spread = 'auto', section = 0 } 
     if (!list.length) {
       const link = compact(text), per = S.sections.map((_, i) => inPart(i, link).slice(0, 8));
       if (spread === 'auto') {
-        const pool = per.flatMap((l) => l.slice(0, 3)).filter((c) => c.code.stray.size <= 4).sort((a, b) => b.rank - a.rank);
+        const pool = per.flatMap((l) => l.slice(0, 3)).filter((c) => c.code.stray.size <= 4 && c.gaps < 2).sort((a, b) => b.rank - a.rank);
         list = pool.slice(0, 9).map((c) => [c]);
       }
     }
@@ -270,6 +273,8 @@ export function drawStrokes(p, strength) {
     };
     // A camera reads one brightness per cell, so a cell cut in two by the logo's edge is a coin
     // toss. Slivers are harmless and keep the curve smooth; deeper cuts are squared off.
+    // A clear border, one cell wide, all the way round.
+    for (let y = -1; y <= N; y++) for (let x = -1; x <= N; x++) if (x < 0 || y < 0 || x === N || y === N) box(x - 0.02, y - 0.02, 1.04, 0, WHITE);
     const slack = 0.28, cell = 1.03, inset = (1 - cell) / 2;
     for (let y = 0; y < N; y++)
       for (let x = 0; x < N; x++) {
@@ -283,9 +288,10 @@ export function drawStrokes(p, strength) {
         const c = code.inside[i] ? colour(S, g, x, y, 1) : colour(S, g, x - 2, y - 2, 5), tone = gray(...c);
         if (tone > 125 || has < 1 - slack) box(x + inset, y + inset, cell, 0.02, tone > 125 ? toGray(c, 118 - 30 * strength) : c, true);
       }
+    // Strict readers look for square markers, so their corners are barely rounded.
     for (const [fx, fy] of [[0, 0], [N - 7, 0], [0, N - 7]]) {
       const k = inkOf(fx, fy, 7);
-      box(fx - 1, fy - 1, 9, 0.8, WHITE); box(fx, fy, 7, 0.7, k, true); box(fx + 1, fy + 1, 5, 0.5, WHITE, true); box(fx + 2, fy + 2, 3, 0.4, k, true);
+      box(fx - 1, fy - 1, 9, 0.12, WHITE); box(fx, fy, 7, 0.1, k, true); box(fx + 1, fy + 1, 5, 0.08, WHITE, true); box(fx + 2, fy + 2, 3, 0.06, k, true);
     }
   }
   // Matching texture on the ink that no code covers.
@@ -298,7 +304,7 @@ export function drawStrokes(p, strength) {
     for (let x = lo(0); x < hi(0); x++) {
       if (hash(x + 91, y - 37) >= 0.4) continue;
       const [u, v] = map(grid, x + 0.5, y + 0.5);
-      if (away.some(({ m, N }) => { const [q, w] = map(m, u, v); return q > -1.6 && w > -1.6 && q < N + 1.6 && w < N + 1.6; })) continue;
+      if (away.some(({ m, N }) => { const [q, w] = map(m, u, v); return q > -2.1 && w > -2.1 && q < N + 2.1 && w < N + 2.1; })) continue;
       let solid = true;
       for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0.5], [0.5, 0], [0, 0.5], [1, 0.5], [0.5, 1]]) {
         const [e, f] = map(grid, x + i, y + j);

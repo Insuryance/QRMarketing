@@ -210,7 +210,9 @@ export function draw(p, strength) {
       forced = qr.kind[c.y * N + c.x] !== 0;
     } else {
       // Outside the symbol: same texture, purely decorative, and only on quiet areas.
-      const off = c.focus < 0.4 && hash(c.x + 91, c.y - 37) < 0.36;
+      // Keep a clear border round the code, with the texture outside it.
+      const edge = c.x >= -2 && c.y >= -2 && c.x <= N + 1 && c.y <= N + 1;
+      const off = !edge && c.focus < 0.4 && hash(c.x + 91, c.y - 37) < 0.36;
       if (!off) continue;
       dark = c.y0 >= pal.split;
     }
@@ -222,25 +224,28 @@ export function draw(p, strength) {
     // Soft in-between tones get a nudge; anything on an edge uses the logo's own colours.
     const mild = gap < 45 && c.sd < 14;
     const fill = mild ? toGray(c.rgb, dark ? Math.max(0, dMax - 12) : Math.min(255, lMin + 12)) : dark ? c.ink || pal.dark : pal.light;
-    // Full QR texture on empty areas, small dots over the artwork.
-    const calm = 0.36 + 0.08 * strength, tight = 0.23 + 0.17 * strength;
-    let r = calm + (tight - calm) * Math.min(1, c.focus * 1.5);
-    if (forced) r = Math.max(r, 0.3 + 0.12 * strength);
-    items.push({ t: 'dot', x: c.x + 0.5, y: c.y + 0.5, r, fill });
+    if (!inQR) { items.push({ t: 'dot', x: c.x + 0.5, y: c.y + 0.5, r: 0.36 + 0.08 * strength, fill }); continue; }
+    // Readers sample cells, not dots: fill them on plain areas, ease off a little over the artwork.
+    const full = 0.9 + 0.1 * strength, over = 0.7 + 0.2 * strength;
+    const s = forced ? Math.max(0.92, full) : full + (over - full) * Math.min(1, c.focus * 1.5);
+    items.push({ t: 'box', x: c.x + 0.5 - s / 2, y: c.y + 0.5 - s / 2, s, r: 0.1, fill });
   }
+  // A clear border, one cell wide, and square corner markers. Strict readers need both.
+  for (let y = -1; y <= N; y++) for (let x = -1; x <= N; x++) if (x < 0 || y < 0 || x === N || y === N)
+    items.push({ t: 'box', x: x - 0.02, y: y - 0.02, s: 1.04, r: 0, fill: pal.light });
   if (qr.version > 1) {
     // The one alignment mark readers use to correct for a tilted phone.
     const a = N - 9, ink = p.inkAt(a + 2, a + 2);
-    items.push({ t: 'box', x: a, y: a, s: 5, r: 1.2, fill: ink });
-    items.push({ t: 'box', x: a + 1, y: a + 1, s: 3, r: 0.7, fill: pal.light });
+    items.push({ t: 'box', x: a, y: a, s: 5, r: 0.18, fill: ink });
+    items.push({ t: 'box', x: a + 1, y: a + 1, s: 3, r: 0.1, fill: pal.light });
     items.push({ t: 'box', x: a + 2, y: a + 2, s: 1, r: 0.35, fill: ink });
   }
   for (const [fx, fy] of [[0, 0], [N - 7, 0], [0, N - 7]]) {
     const ink = p.inkAt(fx + 3, fy + 3);
-    items.push({ t: 'box', x: fx - 1, y: fy - 1, s: 9, r: 2.3, fill: pal.light });
-    items.push({ t: 'box', x: fx, y: fy, s: 7, r: 1.7, fill: ink });
-    items.push({ t: 'box', x: fx + 1, y: fy + 1, s: 5, r: 1, fill: pal.light });
-    items.push({ t: 'box', x: fx + 2, y: fy + 2, s: 3, r: 0.8, fill: ink });
+    items.push({ t: 'box', x: fx - 1, y: fy - 1, s: 9, r: 0.34, fill: pal.light });
+    items.push({ t: 'box', x: fx, y: fy, s: 7, r: 0.26, fill: ink });
+    items.push({ t: 'box', x: fx + 1, y: fy + 1, s: 5, r: 0.15, fill: pal.light });
+    items.push({ t: 'box', x: fx + 2, y: fy + 2, s: 3, r: 0.12, fill: ink });
   }
   return items;
 }
@@ -300,12 +305,14 @@ function flat(p, items, k) {
 }
 
 /** Put a finished picture on white with a clear margin, so it scans on any page. */
-export function onPaper(img, share = 0.07) {
-  const m = Math.round(Math.max(img.width, img.height) * share), w = img.width + m * 2, h = img.height + m * 2;
+export function onPaper(img, share = 0.07, square = false) {
+  const m = Math.round(Math.max(img.width, img.height) * share), side = Math.max(img.width, img.height) + m * 2;
+  const w = square ? side : img.width + m * 2, h = square ? side : img.height + m * 2;
+  const mx = Math.round((w - img.width) / 2), my = Math.round((h - img.height) / 2);
   const data = new Uint8ClampedArray(w * h * 4).fill(255);
   for (let y = 0; y < img.height; y++)
     for (let x = 0; x < img.width; x++) {
-      const i = (y * img.width + x) * 4, o = ((y + m) * w + x + m) * 4, a = img.data[i + 3] / 255;
+      const i = (y * img.width + x) * 4, o = ((y + my) * w + x + mx) * 4, a = img.data[i + 3] / 255;
       for (let c = 0; c < 3; c++) data[o + c] = img.data[i + c] * a + 255 * (1 - a);
     }
   return { width: w, height: h, data };
