@@ -1,0 +1,21 @@
+{
+  "name": "qrmarketing",
+  "version": "0.1.0",
+  "description": "Turn a logo into a scannable QR code without covering or shrinking the logo.",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "qrlogo": "bin/qrlogo.mjs"
+  },
+  "scripts": {
+    "start": "python3 -m http.server 8080",
+    "test": "node --test",
+    "samples": "node bin/samples.mjs",
+    "bench": "python3 test/scan_bench.py samples/out"
+  },
+  "dependencies": {
+    "@zxing/library": "^0.21.3",
+    "jpeg-js": "^0.4.4",
+    "pngjs": "^7.0.0"
+  }
+}

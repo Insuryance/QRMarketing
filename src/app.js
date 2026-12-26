@@ -1,0 +1,161 @@
+import { plan, draw, raster, toSVG, check, autoStrength, makeDecoder } from './index.js';
+
+const $ = (id) => document.getElementById(id);
+const decode = makeDecoder(window.ZXing);
+const SAMPLES = ['roastery', 'shield', 'heart', 'orbit', 'leafmark', 'wordmark'];
+const KEY = 'logo-qr';
+let image = null, name = 'logo', current = null, items = null, manual = false, run = 0;
+
+const store = {
+  get() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } },
+  set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* private window */ } },
+};
+const choice = (n) => document.querySelector(`input[name=${n}]:checked`).value;
+const nextFrame = () => new Promise((r) => { const t = setTimeout(r, 60); requestAnimationFrame(() => { clearTimeout(t); setTimeout(r); }); });
+
+function say(text, bad = false) { $('msg').textContent = text; $('msg').classList.toggle('bad', bad); }
+
+async function loadImage(url, label) {
+  const el = new Image();
+  el.src = url;
+  try { await el.decode(); } catch { throw new Error('That file could not be opened as an image. Use PNG, SVG or JPG.'); }
+  // SVGs may report no size; big photos are capped to keep this quick.
+  const w = el.naturalWidth || 1000, h = el.naturalHeight || 1000;
+  const svg = /svg/.test(url.slice(0, 40)) || /\.svg$/i.test(label);
+  const k = svg ? 1200 / Math.max(w, h) : Math.min(1, 1200 / Math.max(w, h));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(el, 0, 0, c.width, c.height);
+  image = g.getImageData(0, 0, c.width, c.height);
+  name = label.replace(/\.\w+$/, '').replace(/[^\w-]+/g, '-') || 'logo';
+  $('thumb').src = c.toDataURL();
+  $('fname').textContent = label;
+}
+
+function paint(canvas, img) {
+  canvas.width = img.width; canvas.height = img.height;
+  canvas.getContext('2d').putImageData(new ImageData(img.data, img.width, img.height), 0, 0);
+}
+
+function report(checks) {
+  const ok = checks.filter((c) => c.ok).length, all = checks.length;
+  $('verdict').textContent = ok === all ? 'Scans in every test' : checks[0].ok ? `Scans in ${ok} of ${all} tests` : 'Does not scan yet';
+  $('checks').replaceChildren(...checks.map((c) => {
+    const li = document.createElement('li');
+    li.className = c.ok ? '' : 'no';
+    li.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="${c.ok ? 'M2.5 8.5l3.6 3.7 7.4-8.2' : 'M3.5 3.5l9 9M12.5 3.5l-9 9'}"/></svg>`;
+    li.append(`${c.label}${c.ok ? '' : ' (fails)'}`);
+    return li;
+  }));
+  say(ok === all ? '' : manual ? 'Move Balance towards easier scan, or press Reset to automatic.' : 'Try larger dots, a shorter link, or the Circle or Square outline.', ok !== all);
+}
+
+async function update() {
+  const id = ++run;
+  if (!image) return;
+  $('art').classList.add('busy');
+  $('png').disabled = $('svg').disabled = true;
+  await nextFrame();
+  if (id !== run) return;
+  try {
+    const link = $('link').value, shape = choice('shape'), detail = Number(choice('detail'));
+    const key = [link, shape, detail].join('|');
+    if (!current || current.key !== key || current.image !== image)
+      current = Object.assign(plan(image, link, { shape, detail }), { key, image });
+    const p = current;
+    let checks = null;
+    if (!manual) {
+      const best = autoStrength(p, decode);
+      $('strength').value = best.strength;
+      checks = best.checks;
+    }
+    const s = Number($('strength').value);
+    items = draw(p, s);
+    paint($('out'), raster(p, items, 1200));
+    paint($('orig'), raster(p, [], 1200));
+    const st = document.documentElement.style;
+    st.setProperty('--stage', `rgb(${p.pal.dark.join(' ')})`);
+    $('auto').disabled = !manual;
+    $('auto').textContent = manual ? 'Reset to automatic' : 'Chosen for you';
+    await nextFrame();
+    if (id !== run) return;
+    checks ||= check(raster(p, items, 800), p.text, decode);
+    report(checks);
+    const across = Math.max(p.logo.art.width, p.logo.art.height) / p.mod;
+    $('size').textContent = `Print it at least ${Math.ceil((across * 0.4) / 5) * 5} mm across, and try it on real phones first. Opens ${p.text}`;
+    $('png').disabled = $('svg').disabled = !checks[0].ok;
+    store.set({ link, shape, detail });
+  } catch (e) {
+    current = null;
+    $('verdict').textContent = 'Nothing to scan yet';
+    $('checks').replaceChildren();
+    $('size').textContent = '';
+    say(e.message, true);
+  } finally {
+    if (id === run) $('art').classList.remove('busy');
+  }
+}
+
+let timer;
+const later = (ms = 250) => { clearTimeout(timer); timer = setTimeout(update, ms); };
+
+async function useFile(f) {
+  if (!f) return;
+  const url = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
+  try { await loadImage(url, f.name); mark(null); manual = false; update(); } catch (e) { say(e.message, true); }
+}
+const mark = (n) => document.querySelectorAll('#samples button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.n === n));
+
+$('samples').append(...SAMPLES.map((n) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.dataset.n = n; b.setAttribute('aria-label', `Use the ${n} sample`);
+  const i = new Image(); i.src = `samples/logos/${n}.png`; i.alt = '';
+  b.append(i);
+  b.onclick = async () => { await loadImage(i.src, `${n}.png`); mark(n); manual = false; update(); };
+  return b;
+}));
+
+$('panel').addEventListener('submit', (e) => { e.preventDefault(); update(); });
+$('file').addEventListener('change', (e) => { useFile(e.target.files[0]); e.target.value = ''; });
+$('link').addEventListener('input', () => later(450));
+$('shape').addEventListener('change', () => { manual = false; later(0); });
+$('detail').addEventListener('change', () => { manual = false; later(0); });
+$('strength').addEventListener('input', () => { manual = true; later(120); });
+$('auto').addEventListener('click', () => { manual = false; update(); });
+addEventListener('dragover', (e) => { e.preventDefault(); $('logoset').classList.add('over'); });
+addEventListener('dragleave', () => $('logoset').classList.remove('over'));
+addEventListener('drop', (e) => { e.preventDefault(); $('logoset').classList.remove('over'); useFile(e.dataTransfer.files[0]); });
+addEventListener('paste', (e) => { const f = [...e.clipboardData.files][0]; if (f) useFile(f); });
+
+const peek = (on) => { $('art').classList.toggle('peek', on); $('peek').setAttribute('aria-pressed', on); };
+$('peek').addEventListener('pointerdown', () => peek(true));
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave', 'blur']) $('peek').addEventListener(ev, () => peek(false));
+$('peek').addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); peek(true); } });
+$('peek').addEventListener('keyup', () => peek(false));
+
+async function save(blob, filename) {
+  try {
+    // Inside a Claude artifact plain downloads are blocked, so use its own route.
+    if (window.claude?.use) {
+      const d = await window.claude.use('downloads');
+      if (d) { await d.save({ filename, data: blob }); return; }
+      say('Saving is not available in this view. Right-click or long-press the image instead.', true);
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = filename; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (e) {
+    console.warn(e);
+    say('The file was not saved.', true);
+  }
+}
+const canvasOf = (img) => { const c = document.createElement('canvas'); paint(c, img); return c; };
+$('png').addEventListener('click', () => canvasOf(raster(current, items, 2400)).toBlob((b) => save(b, `${name}-qr.png`), 'image/png'));
+$('svg').addEventListener('click', () => save(new Blob([toSVG(current, items, canvasOf(current.logo.art).toDataURL())], { type: 'image/svg+xml' }), `${name}-qr.svg`));
+
+const old = store.get();
+$('link').value = old.link || 'example.com/menu';
+for (const n of ['shape', 'detail']) { const el = document.querySelector(`input[name=${n}][value="${old[n]}"]`); if (el) el.checked = true; }
+loadImage(`samples/logos/${SAMPLES[0]}.png`, `${SAMPLES[0]}.png`).then(() => { mark(SAMPLES[0]); update(); }).catch((e) => say(e.message, true));

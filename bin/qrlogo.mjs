@@ -1,0 +1,44 @@
+#!/usr/bin/env node
+// qrlogo <logo.png|jpg> <link> [-o out.png] [--shape auto|outline|circle|square] [--level L|M|Q|H] [--detail 6] [--strength 0..1] [--size 1600]
+import fs from 'node:fs';
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+import { pathToFileURL } from 'node:url';
+import { PNG } from 'pngjs';
+import jpeg from 'jpeg-js';
+import * as ZXing from '@zxing/library';
+import { plan, draw, raster, toSVG, autoStrength, check, makeDecoder } from '../src/index.js';
+
+export const decode = makeDecoder(ZXing.QRCodeReader ? ZXing : ZXing.default);
+export const readImage = (f) => {
+  const buf = fs.readFileSync(f);
+  return buf[0] === 0xff ? jpeg.decode(buf, { useTArray: true }) : PNG.sync.read(buf);
+};
+export const png = (img) => PNG.sync.write(Object.assign(new PNG({ width: img.width, height: img.height }), { data: Buffer.from(img.data.buffer) }));
+
+export function generate(file, link, { strength, size = 1600, ...opts } = {}) {
+  const p = plan(readImage(file), link, opts);
+  const picked = strength === undefined
+    ? autoStrength(p, decode)
+    : { strength, checks: check(raster(p, draw(p, strength), 800), p.text, decode) };
+  const items = draw(p, picked.strength);
+  const art = 'data:image/png;base64,' + png(p.logo.art).toString('base64');
+  return { plan: p, ...picked, image: raster(p, items, size), svg: () => toSVG(p, items, art) };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
+  const { values: v, positionals: a } = parseArgs({ allowPositionals: true, options: {
+    out: { type: 'string', short: 'o' }, shape: { type: 'string' }, level: { type: 'string' },
+    detail: { type: 'string' }, strength: { type: 'string' }, size: { type: 'string' } } });
+  if (a.length < 2) { console.error('usage: qrlogo <logo.png|jpg> <link> [-o out.png|out.svg] [--shape auto|outline|circle|square] [--level L|M|Q|H] [--detail 6-20] [--strength 0-1] [--size 1600]'); process.exit(2); }
+  const opts = {};
+  if (v.shape) opts.shape = v.shape;
+  if (v.level) opts.level = v.level.toUpperCase();
+  for (const k of ['detail', 'strength', 'size']) if (v[k] !== undefined) opts[k] = Number(v[k]);
+  const r = generate(a[0], a[1], opts);
+  const out = v.out || path.basename(a[0]).replace(/\.\w+$/, '') + '-qr.png';
+  fs.writeFileSync(out, out.endsWith('.svg') ? r.svg() : png(r.image));
+  console.log(`${out}  opens ${r.plan.text}  shape ${r.plan.logo.shape}  version ${r.plan.qr.version}-${r.plan.qr.level}  strength ${r.strength}`);
+  for (const c of r.checks) console.log(`  ${c.ok ? 'pass' : 'FAIL'}  ${c.label}`);
+  if (r.checks.some((c) => !c.ok)) process.exitCode = 1;
+}

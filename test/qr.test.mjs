@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import jpeg from 'jpeg-js';
+import { encode, minVersion, layout, MAX_VERSION } from '../src/qr.js';
+import { plan, normaliseLink } from '../src/index.js';
+import { decode, generate, readImage } from '../bin/qrlogo.mjs';
+
+// The JavaScript ZXing port misses a few clean codes at particular pixel scales
+// (the C++ build reads them all), so read at several, as a moving phone does.
+const scan = (q) => [6, 3, 4, 5, 7].reduce((hit, s) => hit || paint(q, s), null);
+const paint = (q, s) => {
+  const W = (q.size + 8) * s, d = new Uint8ClampedArray(W * W * 4).fill(255);
+  for (let y = 0; y < q.size * s; y++)
+    for (let x = 0; x < q.size * s; x++)
+      if (q.dark[Math.floor(y / s) * q.size + Math.floor(x / s)]) d.fill(0, ((y + 4 * s) * W + x + 4 * s) * 4, ((y + 4 * s) * W + x + 4 * s) * 4 + 3);
+  return decode(d, W, W);
+};
+
+test('steered and plain codes decode to the exact link at every version and level', () => {
+  let seed = 1;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const level of ['L', 'M', 'Q', 'H'])
+    for (let v = 3; v <= MAX_VERSION; v += v < 8 ? 1 : 3) {
+      const text = `https://a.co/${v}`;
+      if (layout(v, level).data < text.length + 4) continue;
+      const N = v * 4 + 17;
+      const want = Uint8Array.from({ length: N * N }, () => (rnd() < 0.5 ? 1 : 0));
+      const weight = Float64Array.from({ length: N * N }, rnd);
+      assert.equal(scan(encode(text, { version: v, level })), text, `plain ${v}${level}`);
+      const q = encode(text, { version: v, level, want, weight });
+      assert.equal(scan(q), text, `steered ${v}${level}`);
+      if (v >= 6 && level === 'M') {
+        let same = 0, n = 0;
+        q.kind.forEach((k, i) => { if (!k) { n++; same += q.dark[i] === want[i]; } });
+        assert.ok(same / n > 0.7, `only ${same / n} of modules follow the logo`);
+      }
+    }
+});
+
+test('version grows with the link and refuses what cannot fit', () => {
+  assert.ok(minVersion('https://a.co/' + 'x'.repeat(200), 'M') > minVersion('https://a.co', 'M'));
+  assert.throws(() => minVersion('x'.repeat(5000), 'M'), /too long/);
+});
+
+test('links are cleaned up or refused', () => {
+  assert.equal(normaliseLink(' acme.com/x '), 'https://acme.com/x');
+  assert.equal(normaliseLink('mailto:a@b.co'), 'mailto:a@b.co');
+  assert.equal(normaliseLink('acme.com:8080/x'), 'https://acme.com:8080/x');
+  for (const bad of ['', 'hello', 'two words']) assert.throws(() => normaliseLink(bad));
+});
+
+test('every sample logo passes every scan check', () => {
+  for (const f of fs.readdirSync('samples/logos')) {
+    const r = generate(`samples/logos/${f}`, 'example.com/menu', { size: 400 });
+    assert.deepEqual(r.checks.filter((c) => !c.ok), [], f);
+  }
+});
+
+test('a round logo saved as a white-background JPEG keeps its round outline', () => {
+  const src = readImage('samples/logos/roastery.png');
+  const S = 1000, d = Buffer.alloc(S * S * 4, 255);
+  for (let y = 0; y < src.height; y++)
+    for (let x = 0; x < src.width; x++) {
+      const i = (y * src.width + x) * 4, o = ((y + 50) * S + x + 50) * 4, a = src.data[i + 3] / 255;
+      for (let c = 0; c < 3; c++) d[o + c] = src.data[i + c] * a + 255 * (1 - a);
+    }
+  const p = plan(jpeg.decode(jpeg.encode({ width: S, height: S, data: d }, 85).data, { useTArray: true }), 'example.com');
+  assert.equal(p.logo.shape, 'outline');
+  assert.equal(p.logo.art.data[3], 0, 'corner stays transparent');
+});
