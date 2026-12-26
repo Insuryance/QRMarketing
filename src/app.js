@@ -82,7 +82,7 @@ async function update() {
     if (id !== run) return;
     checks ||= check(raster(p, items, 800), p.text, decode);
     report(checks);
-    const across = Math.max(p.logo.art.width, p.logo.art.height) / p.mod;
+    const across = Math.max(p.extent.w, p.extent.h) / p.mod;
     $('size').textContent = `Print it at least ${Math.ceil((across * 0.4) / 5) * 5} mm across, and try it on real phones first. Opens ${p.text}`;
     $('png').disabled = $('svg').disabled = !checks[0].ok;
     store.set({ link, shape, detail });

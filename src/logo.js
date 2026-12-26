@@ -117,6 +117,51 @@ const roundedInside = (x, y, s, r) => {
   return dx * dx + dy * dy <= r * r;
 };
 
+/** The logo on a transparent background, whatever it was exported on. */
+export function cut(img) {
+  const { outside } = cutBackground(img);
+  if (!outside) return img;
+  const data = Uint8ClampedArray.from(img.data);
+  for (let i = 0; i < outside.length; i++) if (outside[i]) data[i * 4 + 3] = 0;
+  return { width: img.width, height: img.height, data };
+}
+
+export function bounds(img) {
+  let x0 = img.width, y0 = img.height, x1 = -1, y1 = -1;
+  for (let y = 0; y < img.height; y++)
+    for (let x = 0; x < img.width; x++)
+      if (img.data[(y * img.width + x) * 4 + 3] >= 128) {
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+  return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+
+/** Sample img through a rotation. (ax, ay) in the output maps to (bx, by) in the input. */
+export function rotate(img, deg, { w, h, scale = 1, ax, ay, bx, by }) {
+  const t = (deg * Math.PI) / 180, c = Math.cos(t) * scale, s = Math.sin(t) * scale;
+  const { width: W, height: H, data: d } = img;
+  const out = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const dx = x + 0.5 - ax, dy = y + 0.5 - ay;
+      const u = c * dx + s * dy + bx - 0.5, v = -s * dx + c * dy + by - 0.5;
+      const x0 = Math.floor(u), y0 = Math.floor(v), fx = u - x0, fy = v - y0;
+      if (x0 < -1 || y0 < -1 || x0 >= W || y0 >= H) continue;
+      let r = 0, g = 0, b = 0, a = 0;
+      for (let j = 0; j < 2; j++)
+        for (let i = 0; i < 2; i++) {
+          const X = x0 + i, Y = y0 + j;
+          if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
+          const q = (Y * W + X) * 4, m = (i ? fx : 1 - fx) * (j ? fy : 1 - fy) * d[q + 3];
+          r += d[q] * m; g += d[q + 1] * m; b += d[q + 2] * m; a += m;
+        }
+      if (a <= 0) continue;
+      const o = (y * w + x) * 4;
+      out[o] = r / a; out[o + 1] = g / a; out[o + 2] = b / a; out[o + 3] = a;
+    }
+  return { width: w, height: h, data: out };
+}
+
 /**
  * Turn any logo into an opaque artwork plus the outline the QR must respect.
  * shape: auto | outline | circle | square
@@ -160,7 +205,7 @@ export function prepare(input, shape = 'auto') {
       }
     if (outside) feather(art, mask, bw, bh);
     return { art: { width: bw, height: bh, data: art }, mask, shape: used, roomy, plate,
-      square: { x: sq.x - x0, y: sq.y - y0, side: sq.side } };
+      offset: { x: x0, y: y0 }, square: { x: sq.x - x0, y: sq.y - y0, side: sq.side } };
   }
 
   // Plate: the logo is fitted whole inside a circle or rounded square.
@@ -223,7 +268,7 @@ function plateRoom(solid, w, cx, cy, x0, y0, x1, y1, big) {
  * Choose where the QR square sits inside the roomiest square. Shrinking it a little can
  * keep the corner markers off lettering. Trades marker damage against module size.
  */
-export function placeSquare(art, max, N) {
+export function placeSquare(art, max, N, only = null) {
   const { width: W, height: H } = art;
   const k = Math.min(1, 240 / Math.max(W, H));
   const w = Math.round(W * k), h = Math.round(H * k);
@@ -245,15 +290,21 @@ export function placeSquare(art, max, N) {
     const a = c(x, w), b = c(z, h), e = c(x + s, w), f = c(z + s, h);
     return sat[f * (w + 1) + e] - sat[b * (w + 1) + e] - sat[f * (w + 1) + a] + sat[b * (w + 1) + a];
   };
-  let best = max, low = Infinity;
+  let best = { ...max, turn: 0 }, low = Infinity;
   for (let q = 1; q >= 0.7; q -= 0.03) {
     const side = max.side * q, spare = max.side - side, m = (side / (N + 2)) * 9;
     for (const fx of [0.5, 0.25, 0.75, 0, 1])
       for (const fy of [0.5, 0.25, 0.75, 0, 1]) {
         const x = max.x + spare * fx, z = max.y + spare * fy;
-        const damage = (box(x, z, m) + box(x + side - m, z, m) + box(x, z + side - m, m)) / total;
-        const cost = damage + (1 - q) * 0.25 + (Math.abs(fx - 0.5) + Math.abs(fy - 0.5)) * 0.01;
-        if (cost < low - 1e-9) { low = cost; best = { x, y: z, side }; }
+        // Markers use three corners. `turn` is the quarter turns that leave the busiest one free.
+        const at = [box(x + side - m, z + side - m, m), box(x + side - m, z, m), box(x, z, m), box(x, z + side - m, m)];
+        const all = at[0] + at[1] + at[2] + at[3];
+        for (let turn = 0; turn < 4; turn++) {
+          if (only !== null && turn !== only) continue;
+          const cost = (all - at[turn]) / total + (1 - q) * 0.25 + (turn ? 0.008 : 0)
+            + (Math.abs(fx - 0.5) + Math.abs(fy - 0.5)) * 0.01;
+          if (cost < low - 1e-9) { low = cost; best = { x, y: z, side, turn }; }
+        }
       }
   }
   return best;
@@ -309,5 +360,11 @@ export function palette(art, mask) {
   const lightPick = top(colours.filter((c) => c.y > 205), (c) => c.n);
   const dark = darkPick ? (darkPick.y > 96 ? toGray(darkPick.rgb, 96) : darkPick.rgb.map(Math.round)) : [20, 20, 24];
   const light = lightPick ? (lightPick.y < 232 ? toGray(lightPick.rgb, 236) : lightPick.rgb.map(Math.round)) : WHITE.slice();
-  return { split, dark, light };
+  // Every solid dark colour in the logo, so dots can match the part they sit on.
+  const darks = [];
+  for (const c of colours.filter((e) => e.y < split && e.n > total * 0.02).sort((a, b) => b.n - a.n)) {
+    const rgb = c.y > 96 ? toGray(c.rgb, 96) : c.rgb.map(Math.round);
+    if (darks.every((d) => Math.hypot(d[0] - rgb[0], d[1] - rgb[1], d[2] - rgb[2]) > 60)) darks.push(rgb);
+  }
+  return { split, dark, light, darks: darks.length ? darks : [dark] };
 }

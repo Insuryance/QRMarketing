@@ -17,15 +17,16 @@ export function autoStrength(p, decode) {
   return best;
 }
 
-/** plan + autoStrength. If fine dots cannot pass every check, step down to larger ones. */
+/** plan + autoStrength. If fine dots fail a check, or need a heavy hand, step down to larger ones. */
 export function autoPlan(image, link, opts, decode) {
   let best = null;
   for (let detail = opts.detail ?? 6; detail >= 4; detail--) {
     const p = plan(image, link, { ...opts, detail });
     if (best && p.qr.version >= best.plan.qr.version) break;
     const r = { plan: p, ...autoStrength(p, decode) };
-    if (!best || r.passed > best.passed) best = r;
-    if (best.passed === best.checks.length) break;
+    // Same score with a much lighter touch also wins: the logo reads better.
+    if (!best || r.passed > best.passed || (r.passed === best.passed && r.strength < best.strength - 0.25)) best = r;
+    if (best.passed === best.checks.length && best.strength <= 0.6) break;
   }
   return best;
 }

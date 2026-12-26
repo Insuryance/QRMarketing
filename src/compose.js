@@ -1,6 +1,6 @@
 // Lays the QR over the logo and draws it. All geometry is in module units.
 import { encode, minVersion, MAX_VERSION } from './qr.js';
-import { prepare, placeSquare, palette, resample, toGray, gray } from './logo.js';
+import { prepare, placeSquare, palette, cut, bounds, rotate, resample, toGray, gray } from './logo.js';
 
 const css = ([r, g, b]) => '#' + [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
 const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -16,16 +16,44 @@ export function normaliseLink(raw) {
   return full;
 }
 
+/**
+ * Upright, or tilted 45 degrees when that gives the code clearly more room (diamonds, hearts),
+ * then quarter-turned so the corner without a marker falls on the busiest part of the logo.
+ * Work happens in the turned frame; `frame` maps it back to the way the logo really sits.
+ */
+function orient(image, shape, N) {
+  const upright = prepare(image, shape);
+  const plain = { logo: upright, frame: null, spot: upright.square };
+  if (shape === 'circle' || shape === 'square') return plain;
+  const src = cut(image), { width: w, height: h } = src, box = bounds(src);
+  const D = Math.ceil(Math.hypot(w, h));
+  const turned = (deg) => {
+    const logo = prepare(rotate(src, deg, { w: D, h: D, ax: D / 2, ay: D / 2, bx: w / 2, by: h / 2 }), 'outline');
+    return { logo, frame: { deg, w: box.w, h: box.h, ax: w / 2 - box.x, ay: h / 2 - box.y,
+      bx: D / 2 - logo.offset.x, by: D / 2 - logo.offset.y } };
+  };
+  let deg = 0, pick = upright.shape === 'outline' ? plain : null;
+  const tilt = turned(45);
+  const room = Math.max(pick ? upright.square.side : 0, 0.42 * Math.max(box.w, box.h));
+  if (tilt.logo.roomy >= 0.42 && tilt.logo.square.side > room * 1.15) { deg = 45; pick = tilt; }
+  if (!pick) return plain;
+  let spot = placeSquare(pick.logo.art, pick.logo.square, N);
+  if (spot.turn) {
+    pick = turned(deg + spot.turn * 90);
+    spot = placeSquare(pick.logo.art, pick.logo.square, N, 0);
+  }
+  return { ...pick, spot };
+}
+
 /** Work that does not depend on how strongly the QR is drawn. */
 export function plan(image, link, { shape = 'auto', level = 'M', detail = 6 } = {}) {
   const text = normaliseLink(link);
-  const logo = prepare(image, shape);
-  const pal = palette(logo.art, logo.mask);
   const version = minVersion(text, level, Math.min(MAX_VERSION, detail));
   const N = version * 4 + 17;
+  const { logo, frame, spot } = orient(image, shape, N);
+  const pal = palette(logo.art, logo.mask);
   const { width: W, height: H } = logo.art;
   // One clear module around the symbol stays inside the outline.
-  const spot = logo.shape === 'outline' ? placeSquare(logo.art, logo.square, N) : logo.square;
   const mod = spot.side / (N + 2);
   const ox = spot.x + mod, oy = spot.y + mod;
   const cols0 = -Math.ceil(ox / mod), rows0 = -Math.ceil(oy / mod);
@@ -81,6 +109,25 @@ export function plan(image, link, { shape = 'auto', level = 'M', detail = 6 } = 
     c.focus = Math.min(1, c.busy + (figure ? 0.8 : 0));
   }
 
+  // Give every module the dark colour of the nearest solid part of the logo.
+  const queue = [];
+  for (const c of cells) {
+    if (!c.inside || c.y0 >= pal.split || c.sd > 25) continue;
+    const far = (d) => Math.hypot(d[0] - c.rgb[0], d[1] - c.rgb[1], d[2] - c.rgb[2]);
+    c.ink = pal.darks.reduce((a, b) => (far(b) < far(a) ? b : a));
+    queue.push(c);
+  }
+  for (let i = 0; i < queue.length; i++) {
+    const c = queue[i];
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const X = c.x + dx, Y = c.y + dy;
+      if (X < cols0 || Y < rows0 || X >= cols1 || Y >= rows1) continue;
+      const q = at(X, Y);
+      if (!q.ink) { q.ink = c.ink; queue.push(q); }
+    }
+  }
+  const inkAt = (x, y) => at(x, y).ink || pal.dark;
+
   const want = new Uint8Array(N * N), weight = new Float64Array(N * N);
   for (let y = 0; y < N; y++)
     for (let x = 0; x < N; x++) {
@@ -91,7 +138,8 @@ export function plan(image, link, { shape = 'auto', level = 'M', detail = 6 } = 
   const qr = encode(text, { version, level, want, weight });
   let same = 0, total = 0;
   for (let i = 0; i < N * N; i++) if (!qr.kind[i]) { total++; if (qr.dark[i] === want[i]) same++; }
-  return { text, logo, pal, qr, N, mod, ox, oy, cells, bounds: { cols0, rows0, cols1, rows1, gw, gh },
+  const extent = frame ? { w: frame.w, h: frame.h } : { w: W, h: H };
+  return { text, logo, frame, extent, pal, qr, N, mod, ox, oy, cells, bounds: { cols0, rows0, cols1, rows1, gw, gh }, inkAt,
     agreement: same / total };
 }
 
@@ -129,7 +177,7 @@ export function draw(p, strength) {
     const gap = dark ? c.y0 - dMax : lMin - c.y0;
     // Soft in-between tones get a nudge; anything on an edge uses the logo's own colours.
     const mild = gap < 45 && c.sd < 14;
-    const fill = mild ? toGray(c.rgb, dark ? Math.max(0, dMax - 12) : Math.min(255, lMin + 12)) : dark ? pal.dark : pal.light;
+    const fill = mild ? toGray(c.rgb, dark ? Math.max(0, dMax - 12) : Math.min(255, lMin + 12)) : dark ? c.ink || pal.dark : pal.light;
     // Full QR texture on empty areas, small dots over the artwork.
     const calm = 0.36 + 0.08 * strength, tight = 0.23 + 0.17 * strength;
     let r = calm + (tight - calm) * Math.min(1, c.focus * 1.5);
@@ -138,24 +186,32 @@ export function draw(p, strength) {
   }
   if (qr.version > 1) {
     // The one alignment mark readers use to correct for a tilted phone.
-    const a = N - 9;
-    items.push({ t: 'box', x: a, y: a, s: 5, r: 1.2, fill: pal.dark });
+    const a = N - 9, ink = p.inkAt(a + 2, a + 2);
+    items.push({ t: 'box', x: a, y: a, s: 5, r: 1.2, fill: ink });
     items.push({ t: 'box', x: a + 1, y: a + 1, s: 3, r: 0.7, fill: pal.light });
-    items.push({ t: 'box', x: a + 2, y: a + 2, s: 1, r: 0.35, fill: pal.dark });
+    items.push({ t: 'box', x: a + 2, y: a + 2, s: 1, r: 0.35, fill: ink });
   }
   for (const [fx, fy] of [[0, 0], [N - 7, 0], [0, N - 7]]) {
+    const ink = p.inkAt(fx + 3, fy + 3);
     items.push({ t: 'box', x: fx - 1, y: fy - 1, s: 9, r: 2.3, fill: pal.light });
-    items.push({ t: 'box', x: fx, y: fy, s: 7, r: 1.7, fill: pal.dark });
+    items.push({ t: 'box', x: fx, y: fy, s: 7, r: 1.7, fill: ink });
     items.push({ t: 'box', x: fx + 1, y: fy + 1, s: 5, r: 1, fill: pal.light });
-    items.push({ t: 'box', x: fx + 2, y: fy + 2, s: 3, r: 0.8, fill: pal.dark });
+    items.push({ t: 'box', x: fx + 2, y: fy + 2, s: 3, r: 0.8, fill: ink });
   }
   return items;
 }
 
 /** Rasterise to RGBA. `size` is the longer side in pixels. */
 export function raster(p, items, size = 1600) {
+  const k = size / Math.max(p.extent.w, p.extent.h);
+  const img = flat(p, items, k), f = p.frame;
+  if (!f) return img;
+  return rotate(img, -f.deg, { w: Math.round(f.w * k), h: Math.round(f.h * k),
+    ax: f.ax * k, ay: f.ay * k, bx: f.bx * k, by: f.by * k });
+}
+
+function flat(p, items, k) {
   const { width: W, height: H } = p.logo.art;
-  const k = size / Math.max(W, H);
   const w = Math.round(W * k), h = Math.round(H * k);
   const base = resample(p.logo.art, 0, 0, W, H, w, h);
   const m = p.mod * k, ox = p.ox * k, oy = p.oy * k;
@@ -201,5 +257,7 @@ export function toSVG(p, items, href) {
   const body = items.map((i) => i.t === 'dot'
     ? `<circle cx="${X(i.x)}" cy="${Y(i.y)}" r="${S(i.r)}" fill="${css(i.fill)}"/>`
     : `<rect x="${X(i.x)}" y="${Y(i.y)}" width="${S(i.s)}" height="${S(i.s)}" rx="${S(i.r)}" fill="${css(i.fill)}"/>`).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><image href="${href}" width="${W}" height="${H}"/>${body}</svg>`;
+  const t = p.frame, { w, h } = p.extent;
+  const turn = t ? ` transform="translate(${f(t.ax)} ${f(t.ay)}) rotate(${-t.deg}) translate(${f(-t.bx)} ${f(-t.by)})"` : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"><g${turn}><image href="${href}" width="${W}" height="${H}"/>${body}</g></svg>`;
 }
