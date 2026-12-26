@@ -30,7 +30,7 @@ function table(ink, w, h) {
  * so sizes compare fairly across orientations. floor: smallest code, as a share of the mask.
  */
 export function searchSpots(masks, { text, head }, { from, to }, keep = 6, floor = 0) {
-  const markWeight = floor ? 1.6 : 0.45;
+  const markWeight = 1.4;
   
   let pool = [], bar = -Infinity;
   const add = (c) => {
@@ -52,17 +52,17 @@ export function searchSpots(masks, { text, head }, { from, to }, keep = 6, floor
     return (x, y, mod) => {
       const S = mod * N, f = mod * 7, area = f * f;
       const a = box(x, y, f) / area;
-      if (a < 0.6) return null;
+      if (a < 0.72) return null;
       const b = box(x + S - f, y, f) / area;
-      if (b < 0.6) return null;
+      if (b < 0.72) return null;
       const c = box(x, y + S - f, f) / area;
-      if (c < 0.6) return null;
+      if (c < 0.72) return null;
       const stray = 3 - a - b - c, empty = 1 - box(x, y, S) / (S * S);
       // Readers use the small fourth mark to correct for tilt, so it is worth having on ink.
-      const mark = box(x + (N - 9) * mod, y + (N - 9) * mod, 5 * mod) / (25 * mod * mod);
+      const mark = v === 1 ? 1 : box(x + (N - 9) * mod, y + (N - 9) * mod, 5 * mod) / (25 * mod * mod);
       const slack = (spare - empty * dataModules) / dataModules;
-      const value = Math.log(mod / L) - stray * 2.6 + mark * markWeight + Math.min(0, slack - 0.05) * 9 - lean
-        - 0.04 * Math.max(0, 0.5 * strip * (N - 9) * (1 - box(x + S - strip * mod, y + 9 * mod, strip * mod, S - 9 * mod) / (strip * mod * (S - 9 * mod))) - soak);
+      const value = Math.log(mod / L) - stray * 1.1 + mark * markWeight + Math.min(0, slack - 0.05) * 9 - lean
+        - 0.03 * Math.max(0, 0.5 * strip * (N - 9) * (1 - box(x + S - strip * mod, y + 9 * mod, strip * mod, S - 9 * mod) / (strip * mod * (S - 9 * mod))) - soak);
       return { x, y, mod, version: v, deg: mask.deg, mask, value, stray, slack };
     };
   };
@@ -144,9 +144,10 @@ export function fit({ text, head }, version, cover) {
   return { qr, inside, stray: new Set(stray), absorbed: Object.values(used).reduce((a, b) => a + b, 0) };
 }
 
-export const insideVersions = ({ text, head }, detail = 6) => {
-  let from = 2;
-  while (from <= MAX_VERSION && linkBits(text, from, head).length + 4 > layout(from, 'L').data * 8 * 0.7) from++;
+export const insideVersions = ({ text, head }, detail = 6, span = false) => {
+  let from = 1;
+  while (from <= MAX_VERSION && linkBits(text, from, head).length + 4 > layout(from, 'L').data * 8 * (from === 1 ? 0.92 : 0.7)) from++;
   if (from > MAX_VERSION) throw new Error('That link is too long to fit. Use a shorter link.');
-  return { from, to: Math.min(MAX_VERSION, Math.max(from + 1, detail + 1)) };
+  // Large grids need more alignment marks and smaller cells, so stay low unless one code spans it all.
+  return { from, to: Math.min(MAX_VERSION, Math.max(from + 1, Math.min(6, detail) + (span ? 2 : 0))) };
 };

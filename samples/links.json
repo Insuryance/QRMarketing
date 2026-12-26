@@ -1,7 +1,7 @@
 {
  "heart": [
   "https://example.com/heart",
-  64.7872340425532
+  79.59574468085107
  ],
  "leafmark": [
   "https://example.com/leafmark",
@@ -9,11 +9,11 @@
  ],
  "orbit": [
   "https://example.com/orbit",
-  61.72920065252855
+  55.98694942903752
  ],
  "roastery": [
   "https://example.com/roastery",
-  61.52073732718895
+  67.83055654023397
  ],
  "shield": [
   "https://example.com/shield",
@@ -21,6 +21,6 @@
  ],
  "wordmark": [
   "https://example.com/wordmark",
-  237.7696354426266
+  230.3325933545947
  ]
 }

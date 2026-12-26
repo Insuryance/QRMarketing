@@ -3,9 +3,10 @@
     python3 test/phone_bench.py <folder> <links.json> [wechat model folder]
 
 Unlike scan_bench.py, small codes get no help here: a logo is always seen at the same width.
-Uses ZXing, ZBar and, when its models are given, WeChat's phone scanner.
+Uses ZXing, ZBar, jsQR, a strict reader (@paulmillr/qr) and, when its models are given,
+WeChat's phone scanner.
 """
-import json, pathlib, sys
+import json, pathlib, shutil, subprocess, sys, tempfile
 import cv2, numpy as np, zxingcpp
 from pyzbar import pyzbar
 
@@ -34,27 +35,35 @@ SHOTS = [(w, bl, t, r, l) for w in (450, 650, 900, 1300) for bl, t, r, l in
          ((.8, .02, 3, .95), (1.2, .06, -8, .8), (1.7, .1, 14, .65))]
 
 def main(folder, links, models=None):
-    links = json.load(open(links))
-    wc = None
+    links, wc = json.load(open(links)), None
     if models:
         m = pathlib.Path(models)
         wc = cv2.wechat_qrcode_WeChatQRCode(*[str(m / n) for n in ('detect.prototxt', 'detect.caffemodel', 'sr.prototxt', 'sr.caffemodel')])
-    rows, total = {}, {}
+    tmp = pathlib.Path(tempfile.mkdtemp())
+    frames, keys, rows = [], [], {}
     for f in sorted(pathlib.Path(folder).glob('*.png')):
         want = links.get(f.stem); want = want[0] if isinstance(want, list) else want
         if not want: continue
         want = want.lower()  # host names may travel in capitals
-        res = {'zxing': [], 'zbar': [], 'wechat': []}
+        r = rows[f.stem] = dict(zxing=0, zbar=0, wechat=0, jsqr=0, strict=0)
         for i, shot in enumerate(SHOTS):
             im = frame(f, *shot, i)
-            res['zxing'].append(want in [r.text.lower() for r in zxingcpp.read_barcodes(im)])
-            res['zbar'].append(want in [r.data.decode(errors='replace').lower() for r in pyzbar.decode(im, symbols=[pyzbar.ZBarSymbol.QRCODE])])
-            res['wechat'].append(bool(wc) and want in [t.lower() for t in wc.detectAndDecode(im)[0]])
-        rows[f.stem] = res
-        print(f"{f.stem:26} " + '   '.join(f"{k} {sum(v):2}" for k, v in res.items()) + f"   of {len(SHOTS)}   by width " +
-              ' '.join(str(sum(sum(v[i * 3:i * 3 + 3]) for v in res.values())) for i in range(4)))
-        for k, v in res.items(): total[k] = total.get(k, 0) + sum(v)
-    print('total', total, 'of', len(rows) * len(SHOTS))
+            # Readers see brightness, as a phone does. (Handing ZBar a colour-swapped image
+            # once made blue logos look pale and hid what was really wrong.)
+            g = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)
+            r['zxing'] += want in [q.text.lower() for q in zxingcpp.read_barcodes(im)]
+            r['zbar'] += want in [q.data.decode(errors='replace').lower() for q in pyzbar.decode(g, symbols=[pyzbar.ZBarSymbol.QRCODE])]
+            r['wechat'] += bool(wc) and want in [t.lower() for t in wc.detectAndDecode(im)[0]]
+            g.tofile(tmp / f'{len(frames)}.raw')
+            frames.append(dict(i=len(frames), w=g.shape[1], h=g.shape[0])); keys.append((f.stem, want))
+    (tmp / 'm.json').write_text(json.dumps(frames))
+    subprocess.run(['node', str(pathlib.Path(__file__).with_name('readers.mjs')), str(tmp)], check=True)
+    for (name, want), (a, b) in zip(keys, json.loads((tmp / 'o.json').read_text())):
+        rows[name]['jsqr'] += (a or '').lower() == want
+        rows[name]['strict'] += (b or '').lower() == want
+    shutil.rmtree(tmp)
+    for name, r in rows.items():
+        print(f'{name:26}', '  '.join(f'{k} {v:2}' for k, v in r.items()), f'  total {sum(r.values())} of {len(SHOTS) * len(r)}')
     return rows
 
 if __name__ == '__main__':

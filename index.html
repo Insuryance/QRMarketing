@@ -82,9 +82,11 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--ink);cursor
   </fieldset>
   <fieldset id="cover" hidden><legend>How much of the logo</legend>
     <div class="seg" id="spread">
-      <label><input type="radio" name="spread" value="whole" id="sp-whole" checked><span>Whole logo</span></label>
+      <label><input type="radio" name="spread" value="auto" id="sp-auto" checked><span>Best scan</span></label>
+      <label><input type="radio" name="spread" value="whole" id="sp-whole"><span>Whole logo</span></label>
       <label><input type="radio" name="spread" value="part" id="sp-part"><span>One part</span></label>
     </div>
+    <p class="note" id="several" style="margin:8px 0 0" hidden>Several codes in one picture can confuse a phone. Best scan uses one strong code.</p>
     <div class="samples" id="parts" role="group" aria-label="Pick a part of the logo" hidden></div>
   </fieldset>
   <fieldset><legend>Dot size</legend>
@@ -129,7 +131,6 @@ filter:drop-shadow(9px 0 0 #fff) drop-shadow(-9px 0 0 #fff) drop-shadow(0 9px 0 
   </div>
 </section>
 </main>
-<script src="vendor/zxing.min.js"></script>
 <script src="vendor/zxing-wasm.js"></script>
 <script type="module" src="src/app.js"></script>
 </body>

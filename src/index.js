@@ -1,20 +1,11 @@
-import { closeUp, plan, analyse, draw, raster, toSVG, onPaper, svgOnPaper, normaliseLink } from './compose.js';
-import { check, CHECKS, PHONE, makeDecoder, makeWasmDecoder } from './verify.js';
-export { plan, analyse, draw, raster, toSVG, onPaper, svgOnPaper, normaliseLink, check, CHECKS, makeDecoder, makeWasmDecoder };
+import { plan, analyse, draw, raster, toSVG, onPaper, svgOnPaper, normaliseLink } from './compose.js';
+import { check, CHECKS, PHONE, makeStrictDecoder, makeWasmDecoder } from './verify.js';
+export { plan, analyse, draw, raster, toSVG, onPaper, svgOnPaper, normaliseLink, check, CHECKS, makeStrictDecoder, makeWasmDecoder };
 
 // Starts above zero on purpose: a print run needs headroom beyond the bare minimum.
 export const STEPS = [0.3, 0.45, 0.6, 0.8, 1];
 
-/**
- * Codes inside lettering use smaller modules, so people hold the phone closer. Checks compare
- * like with like: the same number of pixels per module as a code that fills its logo.
- */
-export const runChecks = async (p, items, readers) => {
-  if (p.mode !== 'inside') return check(raster(p, items, 800), p.text, readers);
-  const across = Math.max(p.extent.w, p.extent.h) / p.mod;
-  const near = closeUp(p, raster(p, items, Math.round(across * 9)));
-  return check(near, p.text, readers, CHECKS, Math.max(near.width, near.height) / 9 / 62);
-};
+export const runChecks = (p, items, readers) => check(raster(p, items, 1200), p.text, readers);
 
 const trial = async (p, strength, readers) => {
   const checks = await runChecks(p, draw(p, strength), readers);
@@ -27,7 +18,7 @@ async function lightest(p, readers, steps = STEPS) {
   for (const s of steps) {
     const r = await trial(p, s, readers);
     if (!best || r.reads > best.reads) best = r;
-    if (r.reads === r.full) break;
+    if (r.reads >= r.full - 1) break;
   }
   return best;
 }
@@ -43,13 +34,10 @@ export async function autoPlan(image, link, opts, readers) {
     for (let pick = 0; pick < first.choices; pick++) {
       const p = pick ? plan(image, link, { ...opts, pick }) : first;
       const shots = await check(raster(p, draw(p, 0.5), 1200), p.text, readers, PHONE);
-      const score = shots.reduce((n, c) => n + c.reads, 0) + p.codes[0].rank * 2.5;
+      const score = shots.reduce((n, c) => n + c.reads, 0) + p.codes[0].rank * 1.5;
       if (!top || score > top.score) top = { p, score };
     }
-    const light = await trial(top.p, 0.5, readers);
-    if (light.reads === light.full) return light;
-    const strong = await trial(top.p, 1, readers);
-    return strong.reads > light.reads ? strong : light;
+    return trial(top.p, 0.5, readers);
   }
   for (let detail = opts.detail ?? 6; detail >= 4; detail--) {
     const p = best ? plan(image, link, { ...opts, detail }) : first;
@@ -57,7 +45,7 @@ export async function autoPlan(image, link, opts, readers) {
     const r = await lightest(p, readers);
     // Same score with a much lighter touch also wins: the logo reads better.
     if (!best || r.reads > best.reads || (r.reads === best.reads && r.strength < best.strength - 0.25)) best = r;
-    if (best.reads === best.full && best.strength <= 0.6) break;
+    if (best.reads >= best.full - 1 && best.strength <= 0.6) break;
   }
   return best;
 }

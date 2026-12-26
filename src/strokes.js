@@ -1,7 +1,9 @@
 // Lettering and open symbols: put the code inside the ink.
 //
-//   whole  one code across the entire logo when its shape allows (it may be stretched a little,
-//          which scanners read as well as a square). Otherwise one code in every part.
+//   auto   the surest to scan: one code across the entire logo when its shape allows (it may be
+//          stretched a little, which scanners read as well as a square), else one code in the
+//          part that reads best. Several codes in one picture distract each other.
+//   whole  as auto, but when no single code fits, one in every part that can hold it.
 //   part   one code in the part you choose: a letter, a tile, one side of a symbol.
 //
 // Geometry: a grid is a matrix [a b c d e f] that takes module coordinates to logo pixels.
@@ -137,12 +139,12 @@ function settle(S, ink, c, link) {
     return core >= 0.5 ? 0.5 + all / 2 : core * 0.98;
   });
   const out = { N, grid, code, version: c.version, deg: c.deg, marked: true };
-  for (let y = N - 9; y < N - 4; y++) for (let x = N - 9; x < N - 4; x++) if (!code.inside[y * N + x]) out.marked = false;
+  if (c.version > 1) for (let y = N - 9; y < N - 4; y++) for (let x = N - 9; x < N - 4; x++) if (!code.inside[y * N + x]) out.marked = false;
   out.mod = Math.min(Math.hypot(grid[0], grid[1]), Math.hypot(grid[2], grid[3]));
   let tone = 0, n = 0;
   for (let y = 0; y < N; y += 2) for (let x = 0; x < N; x += 2) if (code.inside[y * N + x]) { tone += gray(...colour(S, out, x, y, 1)); n++; }
   out.tone = tone / (n || 1);
-  out.rank = Math.log(out.mod / Math.max(S.w, S.h)) - code.stray.size * 0.09 - c.stray * 2 - Math.max(0, out.tone - 70) / 90 - (c.deg % 90 ? 0.1 : 0);
+  out.rank = Math.log(out.mod / Math.max(S.w, S.h)) - code.stray.size * 0.05 - c.stray * 0.9 - (out.marked ? 0 : 1) - Math.max(0, out.tone - 70) / 90 - (c.deg % 90 ? 0.1 : 0);
   return out;
 }
 
@@ -166,10 +168,10 @@ const QUARTERS = [0, 90, 180, 270], DIAGONALS = [45, 135, 225, 315];
 function spotsFor(S, ink, box, link, detail, { span = false, side = null } = {}) {
   // A quarter turn swaps the axes, so stretch is given along the logo's width either way.
   const views = [];
-  for (const sx of span ? [1, 1.2, 1.35, 1.5, 1 / 1.2, 1 / 1.35] : [1, 1.25, 0.8]) for (const deg of QUARTERS) views.push(view(S, ink, box, deg, sx, 300));
+  for (const sx of span ? [1, 1.2, 1.35, 1.5, 1 / 1.2, 1 / 1.35] : [1, 1.25, 1.5, 0.8, 0.67]) for (const deg of QUARTERS) views.push(view(S, ink, box, deg, sx, 300));
   for (const deg of DIAGONALS) views.push(view(S, ink, box, deg, 1, 300));
-  const range = insideVersions(link, detail);
-  let found = searchSpots(views, link, span ? { from: range.from, to: Math.max(range.to, 10) } : range, span ? 400 : side ? 60 : 14, span ? 0.8 : 0);
+  const range = insideVersions(link, detail, span);
+  let found = searchSpots(views, link, span ? range : range, span ? 400 : side ? 80 : 16, span ? 0.8 : 0);
   const middle = (c) => map(mul(c.mask.grid, [c.mod, 0, 0, c.mod, c.x, c.y]), (c.version * 4 + 17) / 2, (c.version * 4 + 17) / 2);
   if (side) found = found.filter((c) => { const [x, y] = middle(c); return x >= side.x && x <= side.x + side.w && y >= side.y && y <= side.y + side.h; });
   if (span) found = found.filter((c) => {
@@ -185,27 +187,36 @@ function spotsFor(S, ink, box, link, detail, { span = false, side = null } = {})
  * All the layouts worth trying, best guess first. Each layout is a list of codes.
  * Returns { study, sections, layouts, spread } or null when nothing fits.
  */
-export function layouts(src, text, { detail = 6, spread = 'whole', section = 0 } = {}) {
+export function layouts(src, text, { detail = 6, spread = 'auto', section = 0 } = {}) {
   const S = study(src), key = JSON.stringify([text, detail, spread, spread === 'part' ? section : 0]);
   if (S.spots.has(key)) return S.spots.get(key);
   const all = { x: 0, y: 0, w: S.w, h: S.h };
   const inPart = (i, link) => {
     const p = S.sections[i];
     if (p.side) return spotsFor(S, S.ink, all, link, detail, { side: p.box });
-    const own = spotsFor(S, p.ink, p.box, link, detail);
-    if (own.length) return own;
-    return spotsFor(S, S.ink, all, link, detail, { side: p.box });
+    // Prefer the part's own ink, but a code may lean into a neighbour if that makes it bigger.
+    const own = spotsFor(S, p.ink, p.box, link, detail), near = spotsFor(S, S.ink, all, link, detail, { side: p.box }).filter((c) => belongs(S, p, c));
+    return [...own, ...near.filter((c) => !own.length || c.mod > own[0].mod * 1.08)].sort((a, b) => b.rank - a.rank);
   };
   let list = [];
   if (spread === 'part') {
-    list = inPart(Math.min(section, S.sections.length - 1), compact(text)).slice(0, 10).map((c) => [c]);
+    list = inPart(Math.min(section, S.sections.length - 1), compact(text)).slice(0, 12).map((c) => [c]);
   } else {
     for (const link of [{ text, head: 0 }, compact(text)]) {
-      list = spotsFor(S, S.ink, all, link, detail, { span: true }).filter((c) => c.marked && c.code.stray.size <= 3).slice(0, 6).map((c) => [c]);
+      const fits = spotsFor(S, S.ink, all, link, detail, { span: true }).filter((c) => c.marked && c.code.stray.size <= 8), per = {};
+      // Which corner goes without a marker changes how well it reads, so try every orientation.
+      list = fits.filter((c) => (per[c.deg] = (per[c.deg] || 0) + 1) <= 3).slice(0, 12).map((c) => [c]);
       if (list.length) break;
     }
     if (!list.length) {
-      const link = compact(text), per = S.sections.map((_, i) => inPart(i, link).slice(0, 4));
+      const link = compact(text), per = S.sections.map((_, i) => inPart(i, link).slice(0, 8));
+      if (spread === 'auto') {
+        const pool = per.flatMap((l) => l.slice(0, 3)).filter((c) => c.code.stray.size <= 4).sort((a, b) => b.rank - a.rank);
+        list = pool.slice(0, 9).map((c) => [c]);
+      }
+    }
+    if (!list.length) {
+      const link = compact(text), per = S.sections.map((_, i) => inPart(i, link).slice(0, 8));
       const best = Math.max(...per.map((l) => l[0]?.mod || 0));
       const chosen = [];
       for (const l of per) {
@@ -222,11 +233,21 @@ export function layouts(src, text, { detail = 6, spread = 'whole', section = 0 }
   return out;
 }
 
+/** Does most of the ink under this code come from that part? */
+function belongs(S, part, g) {
+  let own = 0, any = 0;
+  for (let j = 0; j < 12; j++) for (let i = 0; i < 12; i++) {
+    const [u, v] = map(g.grid, ((i + 0.5) / 12) * g.N, ((j + 0.5) / 12) * g.N);
+    own += sample(part.ink, S.w, S.h, u, v); any += sample(S.ink, S.w, S.h, u, v);
+  }
+  return own > any * 0.6;
+}
+
 function overlap(a, b) {
   const back = invert(a.grid);
   for (let j = 0; j <= 8; j++) for (let i = 0; i <= 8; i++) {
     const [u, v] = map(b.grid, (i / 8) * b.N, (j / 8) * b.N), [x, y] = map(back, u, v);
-    if (x > -1.5 && y > -1.5 && x < a.N + 1.5 && y < a.N + 1.5) return true;
+    if (x > -0.8 && y > -0.8 && x < a.N + 0.8 && y < a.N + 0.8) return true;
   }
   return false;
 }
@@ -234,28 +255,37 @@ function overlap(a, b) {
 /** Drawing list. Every item carries the grid it is measured in. */
 export function drawStrokes(p, strength) {
   const S = p.study, items = [];
-  const half = 0.46 + 0.06 * strength;
   for (const g of p.codes) {
-    const { N, code, grid } = g, qr = code.qr, a = N - 9;
+    const { N, code, grid } = g, qr = code.qr;
     const put = (t) => items.push({ ...t, grid });
     const box = (x, y, s, r, fill, free = false) => put({ t: 'box', x, y, s, r, fill, free });
     const inkOf = (x, y, s) => { const c = colour(S, g, x, y, s); return gray(...c) > 118 ? toGray(c, 112) : c; };
-    const nearFinder = (x, y) => [[0, 0], [a + 2, 0], [0, a + 2]].some(([u, v]) => x >= u - 1 && x <= u + 7 && y >= v - 1 && y <= v + 7);
-    let marked = true;
-    for (let y = a; y < a + 5; y++) for (let x = a; x < a + 5; x++) if (!code.inside[y * N + x]) marked = false;
+    const filled = (x, y) => {
+      let n = 0;
+      for (let v = 0; v < 6; v++) for (let u = 0; u < 6; u++) {
+        const [e, f] = map(grid, x + (u + 0.5) / 6, y + (v + 0.5) / 6);
+        n += sample(S.ink, S.w, S.h, e, f);
+      }
+      return n / 36;
+    };
+    // A camera reads one brightness per cell, so a cell cut in two by the logo's edge is a coin
+    // toss. Slivers are harmless and keep the curve smooth; deeper cuts are squared off.
+    const slack = 0.28, cell = 1.03, inset = (1 - cell) / 2;
     for (let y = 0; y < N; y++)
       for (let x = 0; x < N; x++) {
         const i = y * N + x;
-        if (nearFinder(x, y) || !code.inside[i] || (marked && x >= a && x < a + 5 && y >= a && y < a + 5)) continue;
-        // Full cells, not dots: a camera blurs small dots into the ink around them.
-        if (!qr.dark[i]) box(x + 0.5 - half, y + 0.5 - half, half * 2, 0.3, WHITE);
-        else { const c = colour(S, g, x, y, 1); if (gray(...c) > 150) put({ t: 'dot', x: x + 0.5, y: y + 0.5, r: 0.42, fill: toGray(c, 135 - 30 * strength) }); }
+        if (qr.kind[i] === 1) continue;
+        const has = filled(x, y);
+        if (!qr.dark[i] || !(code.inside[i] || code.stray.has(i))) {
+          if (has > slack || code.inside[i]) box(x + inset, y + inset, cell, 0.02, WHITE);
+          continue;
+        }
+        const c = code.inside[i] ? colour(S, g, x, y, 1) : colour(S, g, x - 2, y - 2, 5), tone = gray(...c);
+        if (tone > 125 || has < 1 - slack) box(x + inset, y + inset, cell, 0.02, tone > 125 ? toGray(c, 118 - 30 * strength) : c, true);
       }
-    if (marked) { const k = inkOf(a, a, 5); box(a, a, 5, 1.2, k); box(a + 1, a + 1, 3, 0.7, WHITE); box(a + 2, a + 2, 1, 0.35, k); }
-    for (const i of code.stray) if (!nearFinder(i % N, (i / N) | 0)) put({ t: 'dot', x: (i % N) + 0.5, y: ((i / N) | 0) + 0.5, r: 0.36, fill: p.pal.dark, free: true });
     for (const [fx, fy] of [[0, 0], [N - 7, 0], [0, N - 7]]) {
       const k = inkOf(fx, fy, 7);
-      box(fx - 1, fy - 1, 9, 2, WHITE); box(fx, fy, 7, 1.7, k, true); box(fx + 1, fy + 1, 5, 1, WHITE, true); box(fx + 2, fy + 2, 3, 0.8, k, true);
+      box(fx - 1, fy - 1, 9, 0.8, WHITE); box(fx, fy, 7, 0.7, k, true); box(fx + 1, fy + 1, 5, 0.5, WHITE, true); box(fx + 2, fy + 2, 3, 0.4, k, true);
     }
   }
   // Matching texture on the ink that no code covers.

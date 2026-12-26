@@ -1,7 +1,8 @@
-import { draw, raster, toSVG, onPaper, svgOnPaper, runChecks, autoPlan, makeDecoder, makeWasmDecoder } from './index.js';
+import { draw, raster, toSVG, onPaper, svgOnPaper, runChecks, autoPlan, makeStrictDecoder, makeWasmDecoder } from './index.js';
+import decodeQR from '../vendor/qr/decode.js';
 
 const $ = (id) => document.getElementById(id);
-const readers = [makeDecoder(window.ZXing)];
+const readers = [makeStrictDecoder(decodeQR)];
 // The stronger C++ reader loads on the side; without it the page still works.
 const ready = (async () => {
   try {
@@ -53,7 +54,7 @@ function paint(canvas, img) {
 
 function report(checks) {
   const ok = checks.filter((c) => c.ok).length, all = checks.length;
-  $('verdict').textContent = ok === all ? 'Scans in every test' : checks[0].ok ? `Scans in ${ok} of ${all} tests` : 'Does not scan yet';
+  $('verdict').textContent = ok === all ? 'Scans in every test' : ok ? `Scans in ${ok} of ${all} tests` : 'Hard to scan';
   $('checks').replaceChildren(...checks.map((c) => {
     const li = document.createElement('li');
     li.className = c.ok ? '' : 'no';
@@ -61,7 +62,7 @@ function report(checks) {
     li.append(`${c.label}${c.ok ? '' : ' (fails)'}`);
     return li;
   }));
-  say(ok === all ? '' : manual ? 'Move Balance towards easier scan, or press Reset to automatic.' : 'Try larger dots, a shorter link, or Circle or Square.', ok !== all);
+  say(ok === all ? '' : manual ? 'Move Balance towards easier scan, or press Reset to automatic.' : 'Show it larger, use a shorter link, or pick Outline, Circle or Square for an easier scan.', ok !== all);
 }
 
 async function update() {
@@ -103,7 +104,7 @@ async function update() {
     report(checks);
     const across = Math.max(p.extent.w, p.extent.h) / p.mod;
     $('size').textContent = `Print it at least ${Math.max(20, Math.ceil((across * 0.4) / 5) * 5)} mm across, and try it on real phones first. Always opens ${p.link}. The link is stored in the picture itself, so the code has no expiry.`;
-    $('png').disabled = $('svg').disabled = !checks[0].ok;
+    $('png').disabled = $('svg').disabled = !checks.some((c) => c.reads);
     store.set({ link, shape, detail });
   } catch (e) {
     current = null;
@@ -122,6 +123,7 @@ function showParts(p, spread) {
   $('cover').hidden = p.mode !== 'inside';
   if (p.mode !== 'inside') return;
   $('parts').hidden = spread !== 'part';
+  $('several').hidden = p.codes.length < 2;
   const art = canvasOf(p.logo.art);
   $('parts').replaceChildren(...p.sections.map((b, i) => {
     const btn = document.createElement('button'), c = document.createElement('canvas'), k = 64 / Math.max(b.w, b.h);

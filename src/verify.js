@@ -1,49 +1,28 @@
 // Scan checks. Each one imitates something that goes wrong between print and phone.
 import { resample } from './logo.js';
 
-/** Wrap the ZXing library as decode(rgba, w, h) -> text | null. */
-export function makeDecoder(Z) {
-  const reader = new Z.QRCodeReader();
-  const hints = new Map([[Z.DecodeHintType.TRY_HARDER, true]]);
-  const read = (g, w, h) => {
-    const src = new Z.RGBLuminanceSource(g, w, h);
-    for (const B of [Z.HybridBinarizer, Z.GlobalHistogramBinarizer]) {
-      try { return reader.decode(new Z.BinaryBitmap(new B(src)), hints).getText(); } catch { /* try the next one */ }
-    }
-    return null;
-  };
-  return (d, w, h) => {
-    const g = new Uint8ClampedArray(w * h);
-    for (let i = 0; i < g.length; i++) g[i] = (d[i * 4] * 306 + d[i * 4 + 1] * 601 + d[i * 4 + 2] * 117) >> 10;
-    const text = read(g, w, h);
-    if (text !== null) return text;
-    // This port only sweeps level lines, so give a diagonal code a second look, as phone scanners do.
-    const D = Math.ceil(Math.hypot(w, h) * 0.8), t = new Uint8ClampedArray(D * D).fill(255), q = Math.SQRT1_2;
-    for (let y = 0; y < D; y++)
-      for (let x = 0; x < D; x++) {
-        const dx = (x - D / 2) * q, dy = (y - D / 2) * q, u = dx + dy + w / 2, v = dy - dx + h / 2;
-        const x0 = Math.floor(u), y0 = Math.floor(v);
-        if (x0 < 0 || y0 < 0 || x0 >= w - 1 || y0 >= h - 1) continue;
-        const fx = u - x0, fy = v - y0, i = y0 * w + x0;
-        t[y * D + x] = (g[i] * (1 - fx) + g[i + 1] * fx) * (1 - fy) + (g[i + w] * (1 - fx) + g[i + w + 1] * fx) * fy;
-      }
-    return read(t, D, D);
-  };
-}
+/**
+ * A strict reader (@paulmillr/qr). Forgiving readers pass codes that real phones refuse, so
+ * this one has the casting vote. decodeQR throws when it finds nothing.
+ */
+export const makeStrictDecoder = (decodeQR) => (d, w, h) => {
+  try { return decodeQR({ width: w, height: h, data: d }); } catch { return null; }
+};
 
 export const CHECKS = [
-  { id: 'clean', label: 'Straight on', size: 560 },
-  { id: 'small', label: 'Small or far away', size: 300 },
-  { id: 'blur', label: 'Slightly out of focus', size: 520, blur: 0.004 },
-  { id: 'tilt', label: 'Phone tilted', size: 560, tilt: 14 },
-  { id: 'dim', label: 'Dim light', size: 480, dim: true },
+  { id: 'clean', label: 'Straight on', size: 900 },
+  { id: 'small', label: 'Small or far away', size: 480 },
+  { id: 'blur', label: 'Slightly out of focus', size: 900, blur: 0.0022 },
+  { id: 'tilt', label: 'Phone tilted', size: 900, tilt: 9 },
+  { id: 'dim', label: 'Dim light', size: 800, dim: true },
 ];
 
 /** A phone pointed at the whole logo, which fills part of the frame. No help for small codes. */
 export const PHONE = [
-  { id: 'near', label: 'Phone close', size: 1150, blur: 0.0010, tilt: 4 },
-  { id: 'mid', label: 'Phone at arm\u2019s length', size: 800, blur: 0.0013, tilt: -7 },
-  { id: 'far', label: 'Phone further back', size: 560, blur: 0.0016, tilt: 9 },
+  { id: 'near', size: 1200, blur: 0.0011, tilt: 4 },
+  { id: 'mid', size: 850, blur: 0.0014, tilt: -7 },
+  { id: 'far', size: 620, blur: 0.0018, tilt: 3 },
+  { id: 'dim', size: 850, dim: true, tilt: -2 },
 ];
 
 /** Put the artwork on a page and degrade it. Returns opaque RGBA. */
@@ -96,21 +75,21 @@ function box(src, D, r, step, line) {
 }
 
 /**
- * Run every check with every reader. `ok` means at least one read the exact link;
- * `reads` counts how many did, which is what the tuning maximises.
+ * Run every check with every reader. `ok` means they all read the exact link, because one
+ * forgiving reader says little about a real phone. `reads` counts how many did.
  */
-export async function check(img, text, readers, checks = CHECKS, zoom = 1) {
+export async function check(img, text, readers, checks = CHECKS) {
   const out = [];
   for (const c of checks) {
-    const s = scene(img, { ...c, size: Math.round(c.size * zoom), blur: (c.blur || 0) / zoom });
+    const s = scene(img, c);
     let reads = 0;
     for (const read of readers) if ((await read(s.data, s.width, s.height)) ?.toLowerCase() === text.toLowerCase()) reads++;
-    out.push({ id: c.id, label: c.label, ok: reads > 0, reads });
+    out.push({ id: c.id, label: c.label, ok: reads === readers.length, reads });
   }
   return out;
 }
 
-/** Wrap zxing-wasm (the C++ engine) in the same shape as makeDecoder. */
+/** Wrap zxing-wasm (the C++ engine) in the same shape. */
 export const makeWasmDecoder = (readBarcodes) => async (d, w, h) => {
   const r = await readBarcodes({ data: d, width: w, height: h, colorSpace: 'srgb' }, { formats: ['QRCode'], maxNumberOfSymbols: 1 });
   return r[0]?.text ?? null;

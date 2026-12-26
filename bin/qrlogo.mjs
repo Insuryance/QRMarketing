@@ -6,15 +6,14 @@ import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { PNG } from 'pngjs';
 import jpeg from 'jpeg-js';
-import * as ZXing from '@zxing/library';
+import decodeQR from '@paulmillr/qr/decode.js';
 import { readBarcodes, prepareZXingModule } from 'zxing-wasm/reader';
 import { createRequire } from 'node:module';
-import { plan, draw, raster, toSVG, onPaper, svgOnPaper, autoPlan, runChecks, makeDecoder, makeWasmDecoder } from '../src/index.js';
+import { plan, draw, raster, toSVG, onPaper, svgOnPaper, autoPlan, runChecks, makeStrictDecoder, makeWasmDecoder } from '../src/index.js';
 
-export const decode = makeDecoder(ZXing.QRCodeReader ? ZXing : ZXing.default);
 const wasm = fs.readFileSync(createRequire(import.meta.url).resolve('zxing-wasm/reader/zxing_reader.wasm'));
 prepareZXingModule({ overrides: { wasmBinary: wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength) } });
-export const readers = [makeWasmDecoder(readBarcodes), decode];
+export const readers = [makeWasmDecoder(readBarcodes), makeStrictDecoder(decodeQR)];
 export const readImage = (f) => {
   const buf = fs.readFileSync(f);
   return buf[0] === 0xff ? jpeg.decode(buf, { useTArray: true }) : PNG.sync.read(buf);
@@ -39,10 +38,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process
   const { values: v, positionals: a } = parseArgs({ allowPositionals: true, options: {
     out: { type: 'string', short: 'o' }, shape: { type: 'string' }, level: { type: 'string' },
     detail: { type: 'string' }, strength: { type: 'string' }, size: { type: 'string' }, spread: { type: 'string' }, part: { type: 'string' }, paper: { type: 'boolean' } } });
-  if (a.length < 2) { console.error('usage: qrlogo <logo.png|jpg> <link> [-o out.png|out.svg] [--shape auto|inside|outline|circle|square] [--level L|M|Q|H] [--detail 6-20] [--strength 0-1] [--size 1600] [--part 1] [--paper]'); process.exit(2); }
+  if (a.length < 2) { console.error('usage: qrlogo <logo.png|jpg> <link> [-o out.png|out.svg] [--shape auto|inside|outline|circle|square] [--level L|M|Q|H] [--detail 6-20] [--strength 0-1] [--size 1600] [--spread auto|whole] [--part 1] [--paper]'); process.exit(2); }
   const opts = {};
   if (v.shape) opts.shape = v.shape;
   if (v.level) opts.level = v.level.toUpperCase();
+  if (v.spread) opts.spread = v.spread;
   if (v.part) { opts.spread = 'part'; opts.section = Number(v.part) - 1; }
   for (const k of ['detail', 'strength', 'size']) if (v[k] !== undefined) opts[k] = Number(v[k]);
   const r = await generate(a[0], a[1], opts);

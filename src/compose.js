@@ -83,7 +83,7 @@ function planInside(image, text, opts) {
 }
 
 /** Work that does not depend on how strongly the QR is drawn. */
-export function plan(image, link, { shape = 'auto', level = 'M', detail = 6, pick = 0, spread = 'whole', section = 0 } = {}) {
+export function plan(image, link, { shape = 'auto', level = 'M', detail = 6, pick = 0, spread = 'auto', section = 0 } = {}) {
   const text = normaliseLink(link);
   const { kind } = analyse(image);
   if (shape === 'inside' || (shape === 'auto' && kind === 'strokes')) {
@@ -297,18 +297,6 @@ function flat(p, items, k) {
     out[i * 4 + 3] = a * 255;
   }
   return { width: w, height: h, data: out };
-}
-
-/** The part of a finished picture around the code itself, as a phone held close would see it. */
-export function closeUp(p, img) {
-  const k = img.width / p.extent.w, m = p.codes[0].grid, half = p.N / 2;
-  const x = m[0] * half + m[2] * half + m[4], y = m[1] * half + m[3] * half + m[5];
-  const r = Math.max(Math.abs(m[0]) + Math.abs(m[2]), Math.abs(m[1]) + Math.abs(m[3])) * half * 1.45 * k;
-  const x0 = Math.max(0, Math.round(x * k - r)), y0 = Math.max(0, Math.round(y * k - r));
-  const w = Math.min(img.width, Math.round(x * k + r)) - x0, h = Math.min(img.height, Math.round(y * k + r)) - y0;
-  const data = new Uint8ClampedArray(w * h * 4);
-  for (let j = 0; j < h; j++) data.set(img.data.subarray(((j + y0) * img.width + x0) * 4, ((j + y0) * img.width + x0 + w) * 4), j * w * 4);
-  return { width: w, height: h, data };
 }
 
 /** Put a finished picture on white with a clear margin, so it scans on any page. */
