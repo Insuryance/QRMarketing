@@ -60,7 +60,8 @@ export async function autoPlan(image, link, opts, readers, pause = () => {}) {
  *   inside  the code lives in the ink of the mark itself, with nothing outside it.
  */
 export const STYLES = ['full', 'inside'];
-export const needsTile = (image) => { const a = analyse(image); return a.kind !== 'badge' || a.holes > 0.3; };
+// Rings, frames and shapes with a mostly pale face have too little solid colour to carry a code.
+export const needsTile = (image) => { const a = analyse(image); return a.kind !== 'badge' || a.holes > 0.3 || a.pale > 0.35; };
 
 /** The artwork a style starts from. tile: { colour, mark, share } to choose, false for none. */
 export function dress(image, style, tile) {

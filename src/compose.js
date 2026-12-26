@@ -77,7 +77,7 @@ export function analyse(image) {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!open[y * W + x]) { shape++; if (clear(x, y)) gap++; }
   const fits = orient(image, 'auto', 41);
   const kind = fits.logo.shape === 'outline' ? 'badge' : ink > solid * 0.35 ? 'strokes' : 'light';
-  const out = { kind, src, box, holes: gap / (shape || 1), ink: ink / (box.w * box.h), tone: tone / (ink || 1) };
+  const out = { kind, src, box, holes: gap / (shape || 1), pale: 1 - ink / (solid || 1), ink: ink / (box.w * box.h), tone: tone / (ink || 1) };
   analysed.set(image, out);
   return out;
 }

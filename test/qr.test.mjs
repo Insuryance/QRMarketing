@@ -101,6 +101,11 @@ test('every logo gets a full look, on a tile only when it is not already a solid
   const load = (n) => readImage(`samples/logos/${n}.png`);
   assert.equal(needsTile(load('monogram')), true);
   assert.equal(needsTile(load('roastery')), false);
+  // A dark frame with a white face looks solid but is not.
+  const S = 400, framed = { width: S, height: S, data: new Uint8ClampedArray(S * S * 4).fill(255) };
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++)
+    if (Math.min(x, y, S - 1 - x, S - 1 - y) < 60) framed.data.fill(20, (y * S + x) * 4, (y * S + x) * 4 + 3);
+  assert.equal(needsTile(framed), true);
   assert.deepEqual(suggestTile(load('monogram')), { colour: '#0B6B4F', mark: '#FFFFFF', brand: '#0B6B4F' });
   const r = await generate('samples/logos/monogram.png', 'example.com/menu', { size: 600, style: 'full' });
   assert.equal(r.plan.mode, 'badge');
