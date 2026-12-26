@@ -43,12 +43,13 @@ def main(folder, links, models=None):
     for f in sorted(pathlib.Path(folder).glob('*.png')):
         want = links.get(f.stem); want = want[0] if isinstance(want, list) else want
         if not want: continue
+        want = want.lower()  # host names may travel in capitals
         res = {'zxing': [], 'zbar': [], 'wechat': []}
         for i, shot in enumerate(SHOTS):
             im = frame(f, *shot, i)
-            res['zxing'].append(want in [r.text for r in zxingcpp.read_barcodes(im)])
-            res['zbar'].append(want in [r.data.decode(errors='replace') for r in pyzbar.decode(im, symbols=[pyzbar.ZBarSymbol.QRCODE])])
-            res['wechat'].append(bool(wc) and want in wc.detectAndDecode(im)[0])
+            res['zxing'].append(want in [r.text.lower() for r in zxingcpp.read_barcodes(im)])
+            res['zbar'].append(want in [r.data.decode(errors='replace').lower() for r in pyzbar.decode(im, symbols=[pyzbar.ZBarSymbol.QRCODE])])
+            res['wechat'].append(bool(wc) and want in [t.lower() for t in wc.detectAndDecode(im)[0]])
         rows[f.stem] = res
         print(f"{f.stem:26} " + '   '.join(f"{k} {sum(v):2}" for k, v in res.items()) + f"   of {len(SHOTS)}   by width " +
               ' '.join(str(sum(sum(v[i * 3:i * 3 + 3]) for v in res.values())) for i in range(4)))

@@ -1,6 +1,6 @@
-import { closeUp, plan, analyse, draw, raster, toSVG, normaliseLink } from './compose.js';
+import { closeUp, plan, analyse, draw, raster, toSVG, onPaper, svgOnPaper, normaliseLink } from './compose.js';
 import { check, CHECKS, PHONE, makeDecoder, makeWasmDecoder } from './verify.js';
-export { plan, analyse, draw, raster, toSVG, normaliseLink, check, CHECKS, makeDecoder, makeWasmDecoder };
+export { plan, analyse, draw, raster, toSVG, onPaper, svgOnPaper, normaliseLink, check, CHECKS, makeDecoder, makeWasmDecoder };
 
 // Starts above zero on purpose: a print run needs headroom beyond the bare minimum.
 export const STEPS = [0.3, 0.45, 0.6, 0.8, 1];
@@ -43,7 +43,7 @@ export async function autoPlan(image, link, opts, readers) {
     for (let pick = 0; pick < first.choices; pick++) {
       const p = pick ? plan(image, link, { ...opts, pick }) : first;
       const shots = await check(raster(p, draw(p, 0.5), 1200), p.text, readers, PHONE);
-      const score = shots.reduce((n, c) => n + c.reads, 0) + p.spot.rank * 2.5;
+      const score = shots.reduce((n, c) => n + c.reads, 0) + p.codes[0].rank * 2.5;
       if (!top || score > top.score) top = { p, score };
     }
     const light = await trial(top.p, 0.5, readers);

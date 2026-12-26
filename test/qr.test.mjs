@@ -71,7 +71,7 @@ test('a round logo saved as a white-background JPEG keeps its round outline', ()
 test('a wordmark carries the code inside its letters, with almost nothing outside', async () => {
   const r = await generate('samples/logos/wordmark.png', 'example.com/menu', { size: 900 });
   assert.equal(r.plan.mode, 'inside');
-  assert.ok(r.plan.code.stray.size <= 6, `${r.plan.code.stray.size} dots outside`);
+  assert.ok(r.plan.stray <= 6, `${r.plan.stray} dots outside`);
   assert.equal(r.checks.filter((c) => c.ok).length, r.checks.length);
   const { cut, bounds, resample } = await import('../src/logo.js');
   const { extent } = r.plan, src = readImage('samples/logos/wordmark.png');
@@ -82,4 +82,15 @@ test('a wordmark carries the code inside its letters, with almost nothing outsid
     if (was[i * 4 + 3] > 0.5) ink++; else if (was[i * 4 + 3] < 0.05 && r.image.data[i * 4 + 3] > 128) added++;
   }
   assert.ok(added / ink < 0.02, `${((added / ink) * 100).toFixed(1)}% extra ink`);
+});
+
+test('one part or the whole wordmark can carry the code', async () => {
+  const whole = await generate('samples/logos/wordmark.png', 'example.com/menu', { size: 600 });
+  assert.ok(whole.plan.codes.length >= 3, 'several letters carry a code');
+  assert.ok(whole.plan.sections.length >= 5);
+  const one = await generate('samples/logos/wordmark.png', 'example.com/menu', { size: 600, spread: 'part', section: 2 });
+  assert.equal(one.plan.codes.length, 1);
+  const g = one.plan.codes[0], b = one.plan.sections[2], c = g.N / 2;
+  const x = g.grid[0] * c + g.grid[2] * c + g.grid[4];
+  assert.ok(x > b.x && x < b.x + b.w, 'the code sits in the chosen letter');
 });

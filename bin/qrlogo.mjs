@@ -9,7 +9,7 @@ import jpeg from 'jpeg-js';
 import * as ZXing from '@zxing/library';
 import { readBarcodes, prepareZXingModule } from 'zxing-wasm/reader';
 import { createRequire } from 'node:module';
-import { plan, draw, raster, toSVG, autoPlan, runChecks, makeDecoder, makeWasmDecoder } from '../src/index.js';
+import { plan, draw, raster, toSVG, onPaper, svgOnPaper, autoPlan, runChecks, makeDecoder, makeWasmDecoder } from '../src/index.js';
 
 export const decode = makeDecoder(ZXing.QRCodeReader ? ZXing : ZXing.default);
 const wasm = fs.readFileSync(createRequire(import.meta.url).resolve('zxing-wasm/reader/zxing_reader.wasm'));
@@ -38,15 +38,16 @@ export async function generate(file, link, { strength, size = 1600, ...opts } = 
 if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
   const { values: v, positionals: a } = parseArgs({ allowPositionals: true, options: {
     out: { type: 'string', short: 'o' }, shape: { type: 'string' }, level: { type: 'string' },
-    detail: { type: 'string' }, strength: { type: 'string' }, size: { type: 'string' } } });
-  if (a.length < 2) { console.error('usage: qrlogo <logo.png|jpg> <link> [-o out.png|out.svg] [--shape auto|inside|outline|circle|square] [--level L|M|Q|H] [--detail 6-20] [--strength 0-1] [--size 1600]'); process.exit(2); }
+    detail: { type: 'string' }, strength: { type: 'string' }, size: { type: 'string' }, spread: { type: 'string' }, part: { type: 'string' }, paper: { type: 'boolean' } } });
+  if (a.length < 2) { console.error('usage: qrlogo <logo.png|jpg> <link> [-o out.png|out.svg] [--shape auto|inside|outline|circle|square] [--level L|M|Q|H] [--detail 6-20] [--strength 0-1] [--size 1600] [--part 1] [--paper]'); process.exit(2); }
   const opts = {};
   if (v.shape) opts.shape = v.shape;
   if (v.level) opts.level = v.level.toUpperCase();
+  if (v.part) { opts.spread = 'part'; opts.section = Number(v.part) - 1; }
   for (const k of ['detail', 'strength', 'size']) if (v[k] !== undefined) opts[k] = Number(v[k]);
   const r = await generate(a[0], a[1], opts);
   const out = v.out || path.basename(a[0]).replace(/\.\w+$/, '') + '-qr.png';
-  fs.writeFileSync(out, out.endsWith('.svg') ? r.svg() : png(r.image));
+  fs.writeFileSync(out, out.endsWith('.svg') ? (v.paper ? svgOnPaper(r.svg()) : r.svg()) : png(v.paper ? onPaper(r.image) : r.image));
   console.log(`${out}  opens ${r.plan.link}  code ${r.plan.mode === 'inside' ? 'inside the ink' : 'fills the shape'}  shape ${r.plan.logo.shape}  version ${r.plan.qr.version}-${r.plan.qr.level}  strength ${r.strength}`);
   for (const c of r.checks) console.log(`  ${c.ok ? 'pass' : 'FAIL'}  ${c.label}`);
   if (r.checks.some((c) => !c.ok)) process.exitCode = 1;

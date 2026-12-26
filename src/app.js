@@ -1,4 +1,4 @@
-import { draw, raster, toSVG, runChecks, autoPlan, makeDecoder, makeWasmDecoder } from './index.js';
+import { draw, raster, toSVG, onPaper, svgOnPaper, runChecks, autoPlan, makeDecoder, makeWasmDecoder } from './index.js';
 
 const $ = (id) => document.getElementById(id);
 const readers = [makeDecoder(window.ZXing)];
@@ -11,13 +11,13 @@ const ready = (async () => {
   } catch (e) { console.warn('Second reader unavailable', e); }
 })();
 const KIND = {
-  inside: 'Lettering or an open symbol. The code sits inside the ink, with nothing around it. Place it on white or a light colour.',
+  inside: 'Lettering or an open symbol, so the code goes inside the ink. Keep a white or light background behind it.',
   outline: 'A solid shape. The code fills it and the artwork stays on top.',
   plate: 'Shown on a plate, with the code around the logo.',
 };
 const SAMPLES = ['wordmark', 'roastery', 'shield', 'heart', 'orbit', 'leafmark'];
 const KEY = 'logo-qr';
-let image = null, name = 'logo', current = null, items = null, manual = false, run = 0;
+let part = 0, image = null, name = 'logo', current = null, items = null, manual = false, run = 0;
 
 const store = {
   get() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } },
@@ -72,19 +72,20 @@ async function update() {
   await nextFrame();
   if (id !== run) return;
   try {
-    const link = $('link').value, shape = choice('shape'), detail = Number(choice('detail'));
-    const key = [link, shape, detail].join('|');
+    const link = $('link').value, shape = choice('shape'), detail = Number(choice('detail')), spread = choice('spread');
+    const key = [link, shape, detail, spread, part].join('|');
     let checks = null;
     const stale = !current || current.key !== key || current.image !== image;
     if (!manual || stale) {
       await ready;
-      const best = await autoPlan(image, link, { shape, detail }, readers);
+      const best = await autoPlan(image, link, { shape, detail, spread, section: part }, readers);
       if (id !== run) return;
       current = Object.assign(best.plan, { key, image });
       if (!manual) { $('strength').value = best.strength; checks = best.checks; }
     }
     const p = current;
     $('kind').textContent = KIND[p.mode === 'inside' ? 'inside' : p.logo.shape === 'outline' ? 'outline' : 'plate'];
+    showParts(p, spread);
     const s = Number($('strength').value);
     items = draw(p, s);
     const px = p.mode === 'inside' ? 2000 : 1200;
@@ -101,7 +102,7 @@ async function update() {
     if (id !== run) return;
     report(checks);
     const across = Math.max(p.extent.w, p.extent.h) / p.mod;
-    $('size').textContent = `Print it at least ${Math.ceil((across * 0.4) / 5) * 5} mm across, and try it on real phones first. Opens ${p.link}`;
+    $('size').textContent = `Print it at least ${Math.max(20, Math.ceil((across * 0.4) / 5) * 5)} mm across, and try it on real phones first. Always opens ${p.link}. The link is stored in the picture itself, so the code has no expiry.`;
     $('png').disabled = $('svg').disabled = !checks[0].ok;
     store.set({ link, shape, detail });
   } catch (e) {
@@ -116,13 +117,31 @@ async function update() {
   }
 }
 
+/** One button per letter, tile or side, drawn from the logo itself. */
+function showParts(p, spread) {
+  $('cover').hidden = p.mode !== 'inside';
+  if (p.mode !== 'inside') return;
+  $('parts').hidden = spread !== 'part';
+  const art = canvasOf(p.logo.art);
+  $('parts').replaceChildren(...p.sections.map((b, i) => {
+    const btn = document.createElement('button'), c = document.createElement('canvas'), k = 64 / Math.max(b.w, b.h);
+    c.width = Math.ceil(b.w * k); c.height = Math.ceil(b.h * k);
+    c.getContext('2d').drawImage(art, b.x, b.y, b.w, b.h, 0, 0, c.width, c.height);
+    btn.type = 'button'; btn.append(c);
+    btn.setAttribute('aria-label', `Part ${i + 1} of ${p.sections.length}`);
+    btn.setAttribute('aria-pressed', i === part);
+    btn.onclick = () => { part = i; manual = false; update(); };
+    return btn;
+  }));
+}
+
 let timer;
 const later = (ms = 250) => { clearTimeout(timer); timer = setTimeout(update, ms); };
 
 async function useFile(f) {
   if (!f) return;
   const url = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
-  try { await loadImage(url, f.name); mark(null); manual = false; update(); } catch (e) { say(e.message, true); }
+  try { await loadImage(url, f.name); part = 0; mark(null); manual = false; update(); } catch (e) { say(e.message, true); }
 }
 const mark = (n) => document.querySelectorAll('#samples button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.n === n));
 
@@ -131,7 +150,7 @@ $('samples').append(...SAMPLES.map((n) => {
   b.type = 'button'; b.dataset.n = n; b.setAttribute('aria-label', `Use the ${n} sample`);
   const i = new Image(); i.src = `samples/logos/${n}.png`; i.alt = '';
   b.append(i);
-  b.onclick = async () => { await loadImage(i.src, `${n}.png`); mark(n); manual = false; update(); };
+  b.onclick = async () => { await loadImage(i.src, `${n}.png`); mark(n); part = 0; manual = false; update(); };
   return b;
 }));
 
@@ -139,6 +158,7 @@ $('panel').addEventListener('submit', (e) => { e.preventDefault(); update(); });
 $('file').addEventListener('change', (e) => { useFile(e.target.files[0]); e.target.value = ''; });
 $('link').addEventListener('input', () => later(450));
 $('shape').addEventListener('change', () => { manual = false; later(0); });
+$('spread').addEventListener('change', () => { manual = false; later(0); });
 $('detail').addEventListener('change', () => { manual = false; later(0); });
 $('strength').addEventListener('input', () => { manual = true; later(120); });
 $('auto').addEventListener('click', () => { manual = false; update(); });
@@ -171,8 +191,15 @@ async function save(blob, filename) {
   }
 }
 const canvasOf = (img) => { const c = document.createElement('canvas'); paint(c, img); return c; };
-$('png').addEventListener('click', () => canvasOf(raster(current, items, current.mode === 'inside' ? 4000 : 2400)).toBlob((b) => save(b, `${name}-qr.png`), 'image/png'));
-$('svg').addEventListener('click', () => save(new Blob([toSVG(current, items, canvasOf(current.logo.art).toDataURL())], { type: 'image/svg+xml' }), `${name}-qr.svg`));
+const paper = () => $('paper').checked;
+$('png').addEventListener('click', () => {
+  const img = raster(current, items, current.mode === 'inside' ? 3000 : 2400);
+  canvasOf(paper() ? onPaper(img) : img).toBlob((b) => save(b, `${name}-qr.png`), 'image/png');
+});
+$('svg').addEventListener('click', () => {
+  const svg = toSVG(current, items, canvasOf(current.logo.art).toDataURL());
+  save(new Blob([paper() ? svgOnPaper(svg) : svg], { type: 'image/svg+xml' }), `${name}-qr.svg`);
+});
 
 const old = store.get();
 $('link').value = old.link || 'example.com/menu';

@@ -90,8 +90,9 @@ if __name__ == '__main__':
             want = links.get(f.stem, f'https://example.com/{f.stem}')
             cell = ''
             for d, texts in decoders(fn(f)).items():
-                ok = want in texts
-                wrong += any(t and t != want for t in texts)
+                texts = [t.lower() for t in texts]
+                ok = want.lower() in texts
+                wrong += any(t and t != want.lower() for t in texts)
                 each.setdefault(d, []).append(ok)
                 cell += {'zxing': 'z', 'zbar': 'b', 'opencv': 'o'}[d] if ok else '.'
             hit += cell.strip('.') != ''

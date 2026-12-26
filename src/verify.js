@@ -104,7 +104,7 @@ export async function check(img, text, readers, checks = CHECKS, zoom = 1) {
   for (const c of checks) {
     const s = scene(img, { ...c, size: Math.round(c.size * zoom), blur: (c.blur || 0) / zoom });
     let reads = 0;
-    for (const read of readers) if ((await read(s.data, s.width, s.height)) === text) reads++;
+    for (const read of readers) if ((await read(s.data, s.width, s.height)) ?.toLowerCase() === text.toLowerCase()) reads++;
     out.push({ id: c.id, label: c.label, ok: reads > 0, reads });
   }
   return out;

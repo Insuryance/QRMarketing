@@ -37,6 +37,8 @@ legend,.lab{font-weight:600;padding:0;margin:0 0 8px;display:block}
 .samples button{width:44px;height:44px;padding:6px;border:0;background:var(--field);border-radius:6px;cursor:pointer}
 .samples img{width:100%;height:100%;object-fit:contain;display:block}
 .samples button[aria-pressed=true]{box-shadow:0 0 0 2px var(--ink)}
+#parts button{background:#fff;border:1px solid var(--line)}#parts canvas{max-width:100%;max-height:100%;display:block;margin:auto}
+.paper{display:flex;gap:10px;align-items:flex-start;cursor:pointer}.paper input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--ink)}.paper small{color:var(--soft);font-size:14px}
 #link{width:100%;height:48px;padding:0 14px;border:2px solid var(--ink);border-radius:6px;background:var(--bg);font-size:16px}
 .seg{display:flex;background:var(--field);border-radius:6px;padding:3px}
 .seg label{flex:1;position:relative;cursor:pointer}
@@ -78,6 +80,13 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--ink);cursor
     </div>
     <p class="note" id="kind" style="margin:8px 0 0" aria-live="polite"></p>
   </fieldset>
+  <fieldset id="cover" hidden><legend>How much of the logo</legend>
+    <div class="seg" id="spread">
+      <label><input type="radio" name="spread" value="whole" id="sp-whole" checked><span>Whole logo</span></label>
+      <label><input type="radio" name="spread" value="part" id="sp-part"><span>One part</span></label>
+    </div>
+    <div class="samples" id="parts" role="group" aria-label="Pick a part of the logo" hidden></div>
+  </fieldset>
   <fieldset><legend>Dot size</legend>
     <div class="seg" id="detail">
       <label><input type="radio" name="detail" value="4" id="de-4"><span>Large</span></label>
@@ -91,6 +100,7 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--ink);cursor
     <div class="ends"><span>Clearer logo</span><span>Easier scan</span></div>
   </div>
   <p id="msg" role="status"></p>
+  <label class="paper"><input type="checkbox" id="paper" checked> <span>Save with a white background<br><small>Needed if your page or print is dark.</small></span></label>
   <div class="save"><button type="button" id="png" disabled>Save PNG</button><button type="button" id="svg" disabled>Save SVG</button></div>
 </form>
 <style>

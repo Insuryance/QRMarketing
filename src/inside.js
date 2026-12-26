@@ -26,10 +26,12 @@ function table(ink, w, h) {
 
 /**
  * Candidate spots over several orientations, best first.
- * masks: [{ deg, ink: Float32Array, w, h, scale }] with a shared scale (mask px per logo px).
+ * masks: [{ deg, ink: Float32Array, w, h, ref }] where ref is one logo-wide length in mask pixels,
+ * so sizes compare fairly across orientations. floor: smallest code, as a share of the mask.
  */
-export function searchSpots(masks, { text, head }, { from, to }, keep = 6) {
-  const L = Math.max(...masks.slice(0, 1).map((m) => Math.max(m.w, m.h)));
+export function searchSpots(masks, { text, head }, { from, to }, keep = 6, floor = 0) {
+  const markWeight = floor ? 1.6 : 0.45;
+  
   let pool = [], bar = -Infinity;
   const add = (c) => {
     pool.push(c);
@@ -39,7 +41,7 @@ export function searchSpots(masks, { text, head }, { from, to }, keep = 6) {
     }
   };
   const scorer = (mask, v) => {
-    const box = mask.box, N = v * 4 + 17, lay = layout(v, 'L');
+    const box = mask.box, L = mask.ref, N = v * 4 + 17, lay = layout(v, 'L');
     const fixed = linkBits(text, v, head).length + 4;
     const spare = lay.data * 8 - fixed, dataModules = lay.total * 8;
     if (spare < 0) return null;
@@ -59,7 +61,7 @@ export function searchSpots(masks, { text, head }, { from, to }, keep = 6) {
       // Readers use the small fourth mark to correct for tilt, so it is worth having on ink.
       const mark = box(x + (N - 9) * mod, y + (N - 9) * mod, 5 * mod) / (25 * mod * mod);
       const slack = (spare - empty * dataModules) / dataModules;
-      const value = Math.log(mod / L) - stray * 2.6 + mark * 0.45 + Math.min(0, slack - 0.05) * 9 - lean
+      const value = Math.log(mod / L) - stray * 2.6 + mark * markWeight + Math.min(0, slack - 0.05) * 9 - lean
         - 0.04 * Math.max(0, 0.5 * strip * (N - 9) * (1 - box(x + S - strip * mod, y + 9 * mod, strip * mod, S - 9 * mod) / (strip * mod * (S - 9 * mod))) - soak);
       return { x, y, mod, version: v, deg: mask.deg, mask, value, stray, slack };
     };
@@ -69,7 +71,8 @@ export function searchSpots(masks, { text, head }, { from, to }, keep = 6) {
     for (let v = from; v <= to; v++) {
       const score = scorer(mask, v), N = v * 4 + 17;
       if (!score) continue;
-      for (let mod = Math.min(mask.w, mask.h) / N; mod > L * 0.0035 && Math.log(mod / L) > bar; mod *= 0.93) {
+      const least = Math.max(mask.ref * 0.0035, (floor * Math.min(mask.w, mask.h)) / N);
+      for (let mod = Math.min(mask.w, mask.h) / N; mod > least && Math.log(mod / mask.ref) + markWeight > bar; mod *= floor ? 0.97 : 0.93) {
         const S = mod * N, step = Math.max(1, mod * 0.8);
         for (let y = 0; y + S <= mask.h + 0.01; y += step)
           for (let x = 0; x + S <= mask.w + 0.01; x += step) {
@@ -83,7 +86,7 @@ export function searchSpots(masks, { text, head }, { from, to }, keep = 6) {
   const out = [];
   for (let c of pool) {
     if (out.length >= keep) break;
-    if (out.some((o) => o.version === c.version && o.deg === c.deg && Math.hypot(o.x - c.x, o.y - c.y) < c.mod * 8)) continue;
+    if (out.some((o) => o.version === c.version && o.deg === c.deg && Math.hypot(o.x - c.x, o.y - c.y) < c.mod * (floor ? 1.5 : 8) && o.mask === c.mask)) continue;
     // Settle into the best nearby position.
     const score = scorer(c.mask, c.version), N = c.version * 4 + 17;
     for (let r = c.mod * 0.5; r > c.mod * 0.05; r /= 1.7)
@@ -114,15 +117,23 @@ export function fit({ text, head }, version, cover) {
   // Dark modules left outside the ink. Error correction absorbs a few so they need no dot.
   const groups = new Map();
   const stray = [];
-  let formatLoss = 0;
+  // Format and version bits are stored twice and readers need one good copy, so only the copy
+  // with fewer dots outside is kept whole. One missing bit in it is within its own correction.
+  const copies = [[], [], [], []];
+  const copyOf = (x, y) => {
+    if (x === 8 && y === N - 8) return -1; // fixed dark module, ignored by readers
+    if (x === 8 || y === 8) return x <= 8 && y <= 8 ? 0 : 1;
+    return y < 6 ? 2 : 3;
+  };
   for (let i = 0; i < N * N; i++) {
     if (inside[i] || !qr.dark[i]) continue;
     if (qr.kind[i] === 0 && qr.codeword[i] >= 0) {
       const k = qr.codeword[i];
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k).push(i);
-    } else if (qr.kind[i] === 4) { if (formatLoss++ >= 1) stray.push(i); }
+    } else if (qr.kind[i] === 4) { const c = copyOf(i % N, Math.floor(i / N)); if (c >= 0) copies[c].push(i); }
   }
+  for (const [a, b] of [[0, 1], [2, 3]]) stray.push(...(copies[a].length <= copies[b].length ? copies[a] : copies[b]).slice(1));
   // Fewest dots outside wins, so spend the budget on the worst codewords.
   const budget = Math.floor((qr.ecc / 2) * 0.34), used = {};
   for (const [k, list] of [...groups].sort((a, b) => b[1].length - a[1].length)) {
