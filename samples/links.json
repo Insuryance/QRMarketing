@@ -1,26 +1,58 @@
 {
- "heart": [
+ "heart-full": [
   "https://example.com/heart",
   79.59574468085107
  ],
- "leafmark": [
+ "heart-inside": [
+  "https://example.com/heart",
+  77.37750437547695
+ ],
+ "leafmark-full": [
   "https://example.com/leafmark",
   35.59322033898305
  ],
- "orbit": [
+ "leafmark-inside": [
+  "https://example.com/leafmark",
+  75.62358889178826
+ ],
+ "monogram-full": [
+  "https://example.com/monogram",
+  49.42528735632184
+ ],
+ "monogram-inside": [
+  "https://example.com/monogram",
+  115.81385336371831
+ ],
+ "orbit-full": [
   "https://example.com/orbit",
   55.98694942903752
  ],
- "roastery": [
+ "orbit-inside": [
+  "https://example.com/orbit",
+  97.27433534491544
+ ],
+ "roastery-full": [
   "https://example.com/roastery",
   67.83055654023397
  ],
- "shield": [
+ "roastery-inside": [
+  "https://example.com/roastery",
+  102.01082132060282
+ ],
+ "shield-full": [
   "https://example.com/shield",
   64.93288590604027
  ],
- "wordmark": [
+ "shield-inside": [
+  "https://example.com/shield",
+  63.506009909926064
+ ],
+ "wordmark-full": [
   "https://example.com/wordmark",
-  254.53605746642853
+  49.42528735632184
+ ],
+ "wordmark-inside": [
+  "https://example.com/wordmark",
+  284.3383540775623
  ]
 }

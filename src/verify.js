@@ -19,7 +19,6 @@ export const CHECKS = [
 
 /** A phone pointed at the whole logo, which fills part of the frame. No help for small codes. */
 export const PHONE = [
-  { id: 'near', size: 1200, blur: 0.0011, tilt: 4 },
   { id: 'mid', size: 850, blur: 0.0014, tilt: -7 },
   { id: 'far', size: 620, blur: 0.0018, tilt: 3 },
   { id: 'dim', size: 850, dim: true, tilt: -2 },

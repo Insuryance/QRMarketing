@@ -64,9 +64,20 @@ export function analyse(image) {
       const g = gray(d[i], d[i + 1], d[i + 2]);
       if (g < INK) { ink++; tone += g; }
     }
+  // Share of the outline that is see-through: a ring or a frame is not a solid shape.
+  const k = Math.max(1, Math.max(box.w, box.h) / 160), W = Math.ceil(box.w / k) + 2, H = Math.ceil(box.h / k) + 2, open = new Uint8Array(W * H), todo = [0];
+  const clear = (x, y) => x < 1 || y < 1 || x > W - 2 || y > H - 2
+    || (d[(Math.min(src.height - 1, box.y + Math.floor((y - 0.5) * k)) * w + Math.min(w - 1, box.x + Math.floor((x - 0.5) * k))) * 4 + 3] || 0) < 128;
+  open[0] = 1;
+  for (let i; (i = todo.pop()) !== undefined;) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const x = (i % W) + dx, y = ((i / W) | 0) + dy, j = y * W + x;
+    if (x >= 0 && y >= 0 && x < W && y < H && !open[j] && clear(x, y)) { open[j] = 1; todo.push(j); }
+  }
+  let shape = 0, gap = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!open[y * W + x]) { shape++; if (clear(x, y)) gap++; }
   const fits = orient(image, 'auto', 41);
   const kind = fits.logo.shape === 'outline' ? 'badge' : ink > solid * 0.35 ? 'strokes' : 'light';
-  const out = { kind, src, box, ink: ink / (box.w * box.h), tone: tone / (ink || 1) };
+  const out = { kind, src, box, holes: gap / (shape || 1), ink: ink / (box.w * box.h), tone: tone / (ink || 1) };
   analysed.set(image, out);
   return out;
 }

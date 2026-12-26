@@ -4,135 +4,155 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Logo QR maker</title>
-<meta name="claude:search" content="A tool that turns a logo into a scannable QR code while keeping the logo whole. Upload a logo, paste a link, and the code goes inside the letters or shape of the logo, in its own colours. Checks that the result scans and exports PNG or SVG. Also called an artistic, branded or logo-shaped QR code generator.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'%3E%3Crect width='9' height='9' rx='2.3' fill='%23fff'/%3E%3Crect x='1' y='1' width='7' height='7' rx='1.7' fill='%235b2a1a'/%3E%3Crect x='2' y='2' width='5' height='5' rx='1' fill='%23fff'/%3E%3Crect x='3' y='3' width='3' height='3' rx='.8' fill='%235b2a1a'/%3E%3C/svg%3E">
+<meta name="claude:search" content="A tool that turns a logo into a scannable QR code while keeping the logo whole. Upload a logo, paste a link, and choose between two looks: the code across the full logo, or inside the letters or shape itself. Checks that the result scans and exports PNG or SVG. Also called an artistic, branded or logo-shaped QR code generator.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'%3E%3Crect width='9' height='9' rx='1' fill='%23fff'/%3E%3Crect x='1' y='1' width='7' height='7' fill='%230b6b4f'/%3E%3Crect x='2' y='2' width='5' height='5' fill='%23fff'/%3E%3Crect x='3' y='3' width='3' height='3' fill='%230b6b4f'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Sofia+Sans+Condensed:wght@800&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#151515);--ink:light-dark(#0a0a0a,#f4f4f2);--soft:light-dark(#5c5c5c,#adadad);--line:light-dark(#c9c9c9,#4a4a4a);--field:light-dark(#f1f1f1,#242424);--stage:#5b2a1a;--stage-ink:#fff}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#151515);--ink:light-dark(#0a0a0a,#f4f4f2);--soft:light-dark(#5c5c5c,#adadad);--line:light-dark(#c9c9c9,#4a4a4a);--field:light-dark(#f1f1f1,#242424);--stage:#0b6b4f;--stage-ink:#fff}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
-h1{font:800 clamp(32px,3.2vw,42px)/1 "Sofia Sans Condensed","Arial Narrow",sans-serif;margin:0;text-wrap:balance}
-button,input,label.pick{font:inherit;color:inherit}
+h1,h2,#verdict{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,3vw,42px);line-height:1}
+button,input{font:inherit;color:inherit}
 :focus-visible{outline:3px solid light-dark(#0a0a0a,#fff);outline-offset:2px}
-main{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);min-height:100dvh}
-@media(max-width:820px){main{display:flex;flex-direction:column-reverse}}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style>
-</head>
-<body>
-<main>
-<style>
-#panel{padding:clamp(20px,2.4vw,32px);display:flex;flex-direction:column;gap:18px}
+main{display:grid;grid-template-columns:minmax(0,384px) minmax(0,1fr);min-height:100dvh}
+
+#panel{padding:clamp(20px,2.2vw,32px);display:flex;flex-direction:column;gap:22px}
+#give,#tune{display:flex;flex-direction:column;gap:20px}#tune{flex:1}
 fieldset{border:0;margin:0;padding:0}
 legend,.lab{font-weight:600;padding:0;margin:0 0 8px;display:block}
+.note{color:var(--soft);font-size:14px;margin:8px 0 0}
 .drop{display:flex;align-items:center;gap:14px;padding:12px;border:2px dashed var(--line);border-radius:6px;cursor:pointer;min-height:76px}
 .drop:hover,.over .drop{border-color:var(--ink)}
 .drop img{width:52px;height:52px;object-fit:contain;flex:none}
-.drop b{display:block;font-weight:600}.drop span span,.note{color:var(--soft);font-size:14px}
+.drop b{display:block;font-weight:600;overflow-wrap:anywhere}.drop span span{color:var(--soft);font-size:14px}
 .drop:has(input:focus-visible){outline:3px solid var(--ink);outline-offset:2px}
 .vh{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
-.samples{display:flex;gap:6px;margin-top:10px;align-items:center;flex-wrap:wrap}
-.samples button{width:44px;height:44px;padding:6px;border:0;background:var(--field);border-radius:6px;cursor:pointer}
-.samples img{width:100%;height:100%;object-fit:contain;display:block}
-.samples button[aria-pressed=true]{box-shadow:0 0 0 2px var(--ink)}
-#parts button{background:#fff;border:1px solid var(--line)}#parts canvas{max-width:100%;max-height:100%;display:block;margin:auto}
-.paper{display:flex;gap:10px;align-items:flex-start;cursor:pointer}.paper input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--ink)}.paper small{color:var(--soft);font-size:14px}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.row button{width:44px;height:44px;padding:6px;border:0;background:var(--field);border-radius:6px;cursor:pointer}
+.row img{width:100%;height:100%;object-fit:contain;display:block}
+.row button[aria-pressed=true]{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ink)}
+#samples{margin-top:10px}
+#parts button{background:#fff;color:#111;border:1px solid var(--line)}#parts button.word,#tiles button.word{width:auto;padding:0 14px;font-size:14.5px;font-weight:500}
+#parts canvas{max-width:100%;max-height:100%;display:block;margin:auto}
+#tiles{gap:9px}#tiles button:not(.word),#tiles .own{border:1px solid light-dark(#0002,#fff4)}
+#tiles .own{position:relative;width:44px;height:44px;border-radius:6px;overflow:hidden;cursor:pointer;background:conic-gradient(#e5484d,#ffc53d,#30a46c,#0090ff,#8e4ec6,#e5484d)}
+#tiles .own input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+#tiles .own:has(:focus-visible){outline:3px solid var(--ink);outline-offset:2px}#tiles .own.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ink)}
 #link{width:100%;height:48px;padding:0 14px;border:2px solid var(--ink);border-radius:6px;background:var(--bg);font-size:16px}
 .seg{display:flex;background:var(--field);border-radius:6px;padding:3px}
 .seg label{flex:1;position:relative;cursor:pointer}
 .seg input{position:absolute;inset:0;opacity:0;margin:0;width:100%;height:100%;cursor:pointer}
-.seg span{display:grid;place-items:center;height:42px;border-radius:4px;font-size:14.5px;text-align:center}
+.seg span{display:grid;place-items:center;height:40px;border-radius:4px;font-size:14.5px;text-align:center}
 .seg :checked+span{background:var(--ink);color:var(--bg);font-weight:600}
 .seg :focus-visible+span{outline:3px solid var(--ink);outline-offset:2px}
+details{border-top:1px solid var(--line);padding-top:14px}summary{cursor:pointer;font-weight:600;min-height:28px}
+details>div{display:flex;flex-direction:column;gap:18px;padding-top:14px}
 .head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 #auto{border:0;background:none;text-decoration:underline;text-underline-offset:3px;cursor:pointer;font-size:14px;padding:4px 0;min-height:32px}
 #auto:disabled{text-decoration:none;color:var(--soft);cursor:default}
 input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--ink);cursor:pointer}
 .ends{display:flex;justify-content:space-between;font-size:14px;color:var(--soft)}
+.tick{display:flex;gap:10px;align-items:flex-start;cursor:pointer}.tick input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--ink)}.tick small{color:var(--soft);font-size:14px}
 .save{display:grid;grid-template-columns:2fr 1fr;gap:8px;margin-top:auto}
 .save button{height:52px;border-radius:6px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);font-weight:600;cursor:pointer}
 .save button+button{background:none;color:var(--ink)}
 .save button:disabled{opacity:.4;cursor:default}
 #msg{margin:0;font-weight:500}#msg:empty{display:none}
 #msg.bad{color:light-dark(#b3150b,#ff8f84)}
-#tiles[hidden]{display:none!important}
-</style>
-<form id="panel" novalidate>
-  <h1>Turn your logo into the QR code</h1>
-  <fieldset id="logoset">
-    <legend>Logo</legend>
-    <label class="drop"><img id="thumb" alt=""><span><b id="fname">Choose a logo</b><span>PNG, SVG or JPG. Drop it anywhere.</span></span>
-      <input class="vh" id="file" type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp"></label>
-    <div class="samples" id="samples" aria-label="Sample logos"></div>
-  </fieldset>
-  <div>
-    <label class="lab" for="link">Link it opens</label>
-    <input id="link" type="text" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false" placeholder="yourcompany.com/offer">
-  </div>
-  <div>
-    <label class="paper"><input type="checkbox" id="tile"> <span>Place the logo on a coloured tile<br><small>Like an app icon. Gives a thin logo more room for the code.</small></span></label>
-    <div id="tiles" hidden style="display:flex;gap:18px;margin-top:10px;flex-wrap:wrap"><label class="paper"><input type="color" id="tcolour" value="#0053e2" style="width:44px;height:32px;padding:0"> <span>Tile</span></label>
-      <label class="paper"><input type="checkbox" id="white"> <span>Make the logo white</span></label></div>
-  </div>
-  <fieldset><legend>Where the code goes</legend>
-    <div class="seg" id="shape">
-      <label><input type="radio" name="shape" value="auto" id="sh-auto" checked><span>Auto</span></label>
-      <label><input type="radio" name="shape" value="inside" id="sh-inside"><span>Inside</span></label>
-      <label><input type="radio" name="shape" value="outline" id="sh-outline"><span>Outline</span></label>
-      <label><input type="radio" name="shape" value="circle" id="sh-circle"><span>Circle</span></label>
-      <label><input type="radio" name="shape" value="square" id="sh-square"><span>Square</span></label>
-    </div>
-    <p class="note" id="kind" style="margin:8px 0 0" aria-live="polite"></p>
-  </fieldset>
-  <fieldset id="cover" hidden><legend>How much of the logo</legend>
-    <div class="seg" id="spread">
-      <label><input type="radio" name="spread" value="auto" id="sp-auto" checked><span>Best scan</span></label>
-      <label><input type="radio" name="spread" value="whole" id="sp-whole"><span>Whole logo</span></label>
-      <label><input type="radio" name="spread" value="part" id="sp-part"><span>One part</span></label>
-    </div>
-    <p class="note" id="several" style="margin:8px 0 0" hidden>Several codes in one picture can confuse a phone. Best scan uses one strong code.</p>
-    <div class="samples" id="parts" role="group" aria-label="Pick a part of the logo" hidden></div>
-  </fieldset>
-  <fieldset><legend>Dot size</legend>
-    <div class="seg" id="detail">
-      <label><input type="radio" name="detail" value="4" id="de-4"><span>Large</span></label>
-      <label><input type="radio" name="detail" value="6" id="de-6" checked><span>Medium</span></label>
-      <label><input type="radio" name="detail" value="10" id="de-10"><span>Fine</span></label>
-    </div>
-  </fieldset>
-  <div>
-    <div class="head"><label class="lab" for="strength" style="margin:0">Balance</label><button type="button" id="auto" disabled>Chosen for you</button></div>
-    <input id="strength" type="range" min="0" max="1" step="0.05" value="0.3">
-    <div class="ends"><span>Clearer logo</span><span>Easier scan</span></div>
-  </div>
-  <p id="msg" role="status"></p>
-  <label class="paper"><input type="checkbox" id="paper" checked> <span>Save with a white background<br><small>Needed if your page or print is dark.</small></span></label>
-  <div class="save"><button type="button" id="png" disabled>Save PNG</button><button type="button" id="svg" disabled>Save SVG</button></div>
-</form>
-<style>
-#stage{background:var(--stage);color:var(--stage-ink);display:flex;flex-direction:column;padding:clamp(16px,3vw,36px);gap:20px;transition:background .35s;position:sticky;top:0;height:100dvh}
-.art{flex:1;min-height:0;display:grid;place-items:center;position:relative}
-#out,#orig{position:absolute;inset:0;margin:auto;max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain;padding:14px;
-filter:drop-shadow(9px 0 0 #fff) drop-shadow(-9px 0 0 #fff) drop-shadow(0 9px 0 #fff) drop-shadow(0 -9px 0 #fff)}
-#orig{visibility:hidden}.peek #orig{visibility:visible}.peek #out{visibility:hidden}
-.sheet{background:#fff;border-radius:6px}.sheet canvas#out,.sheet canvas#orig{filter:none;padding:clamp(20px,5%,56px)}
-.busy #out{opacity:.55}
-.foot{display:flex;justify-content:space-between;align-items:flex-end;gap:16px 28px;flex-wrap:wrap}
-#verdict{font:800 clamp(24px,2.6vw,32px)/1.05 "Sofia Sans Condensed","Arial Narrow",sans-serif;margin:0 0 8px}
+
+#stage{background:var(--stage);color:var(--stage-ink);display:flex;flex-direction:column;justify-content:center;padding:clamp(16px,3vw,44px);gap:clamp(18px,3vh,32px);transition:background .35s;position:sticky;top:0;height:100dvh}
+#looks{display:grid;grid-template-columns:1fr 1fr;gap:clamp(12px,2vw,28px);width:100%;max-width:1120px;margin:0 auto}
+.look{display:block;position:relative;cursor:pointer;text-align:left}
+.look input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer;z-index:1}
+.sheet{display:block;position:relative;aspect-ratio:1;max-height:58dvh;width:100%;background:#fff;border-radius:10px;transition:box-shadow .2s}
+.sheet canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:7%}
+.look:hover .sheet{box-shadow:0 0 0 4px var(--stage),0 0 0 6px color-mix(in srgb,var(--stage-ink) 55%,transparent)}
+.look :checked~.sheet{box-shadow:0 0 0 4px var(--stage),0 0 0 8px var(--stage-ink)}
+.look :focus-visible~.sheet{outline:3px dashed var(--stage-ink);outline-offset:12px}
+.orig{visibility:hidden}.peek .orig{visibility:visible}.peek .out{visibility:hidden}
+.busy .out{opacity:.25}
+.wait{position:absolute;inset:0;display:none;place-items:center;color:#111;font-weight:600;text-align:center;padding:12%}.busy .wait,.none .wait{display:grid}.none canvas{visibility:hidden!important}
+.name{display:flex;align-items:center;gap:10px;margin-top:18px;font:800 clamp(22px,2.1vw,30px)/1.05 "Sofia Sans Condensed","Arial Narrow",sans-serif}
+.name i{width:22px;height:22px;border:2.5px solid currentColor;border-radius:50%;flex:none;display:grid;place-items:center}
+.look :checked~.name i::after{content:"";width:10px;height:10px;border-radius:50%;background:currentColor}
+.say{display:block;margin-top:4px;font-size:15px;max-width:44ch}
+.foot{display:flex;justify-content:space-between;align-items:flex-end;gap:16px 28px;flex-wrap:wrap;width:100%;max-width:1120px;margin:0 auto}
+#verdict{font-size:20px;line-height:1.2;margin:0 0 4px}
 #checks{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:2px 18px;font-size:15px}
-#checks li{display:flex;gap:7px;align-items:center}
-#checks svg{width:15px;height:15px;flex:none}
+#checks li{display:flex;gap:7px;align-items:center}#checks svg{width:15px;height:15px;flex:none}
 #checks .no{font-weight:600;text-decoration:underline;text-underline-offset:3px}
+#size{margin:6px 0 0;font-size:15px;max-width:74ch}
 #peek{height:44px;padding:0 18px;border:2px solid currentColor;border-radius:6px;background:none;cursor:pointer;font-weight:600;touch-action:none;user-select:none;-webkit-user-select:none}
-#stage :focus-visible{outline-color:#fff}
-@media(max-width:820px){#stage{position:static;height:auto}.art{aspect-ratio:1;flex:none;width:min(100%,520px);margin:auto}}
+#stage :focus-visible{outline-color:var(--stage-ink)}
+@media(max-width:860px){
+  main{display:flex;flex-direction:column}#panel{display:contents}
+  #give{order:1;padding:20px 18px}#stage{order:2;position:static;height:auto;padding:22px 18px}#tune{order:3;padding:22px 18px 28px}
+  .sheet{max-height:none}.say{font-size:14px}
+}
+@media(max-width:460px){.sheet canvas{padding:5%}.name{font-size:20px;gap:7px;margin-top:14px}.name i{width:18px;height:18px}.look :checked~.name i::after{width:8px;height:8px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
-<section id="stage" aria-label="Result">
-  <div class="art" id="art"><canvas id="out" role="img" aria-label="Your logo as a QR code"></canvas><canvas id="orig" aria-hidden="true"></canvas></div>
+</head>
+<body>
+<main>
+<form id="panel" novalidate>
+  <div id="give">
+    <h1>Turn your logo into the QR code</h1>
+    <fieldset id="logoset">
+      <legend>Logo</legend>
+      <label class="drop"><img id="thumb" alt=""><span><b id="fname">Choose a logo</b><span>PNG, SVG or JPG. Drop it anywhere.</span></span>
+        <input class="vh" id="file" type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp"></label>
+      <div class="row" id="samples" role="group" aria-label="Sample logos"></div>
+    </fieldset>
+    <div>
+      <label class="lab" for="link">Link it opens</label>
+      <input id="link" type="text" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false" placeholder="yourcompany.com/offer">
+    </div>
+  </div>
+  <div id="tune">
+    <div id="forfull">
+      <fieldset><legend>Background</legend><div class="row" id="tiles"></div></fieldset>
+      <fieldset id="marks" style="margin-top:20px"><legend>Logo colour</legend>
+        <div class="seg">
+          <label><input type="radio" name="mark" value="auto" checked><span>Suggested</span></label>
+          <label><input type="radio" name="mark" value="own"><span>Original</span></label>
+          <label><input type="radio" name="mark" value="#FFFFFF"><span>White</span></label>
+          <label><input type="radio" name="mark" value="#141414"><span>Black</span></label>
+        </div></fieldset>
+    </div>
+    <fieldset id="forinside" hidden><legend>Where the code sits</legend><div class="row" id="parts"></div></fieldset>
+    <details><summary>Fine-tune</summary><div>
+      <fieldset><legend>Square size</legend>
+        <div class="seg" id="detail">
+          <label><input type="radio" name="detail" value="4"><span>Large</span></label>
+          <label><input type="radio" name="detail" value="6" checked><span>Medium</span></label>
+          <label><input type="radio" name="detail" value="10"><span>Fine</span></label>
+        </div></fieldset>
+      <div>
+        <div class="head"><label class="lab" for="strength" style="margin:0">Balance</label><button type="button" id="auto" disabled>Chosen for you</button></div>
+        <input id="strength" type="range" min="0" max="1" step="0.05" value="0.3">
+        <div class="ends"><span>Clearer logo</span><span>Easier scan</span></div>
+      </div>
+      <label class="tick"><input type="checkbox" id="paper" checked> <span>Save with a white background<br><small>Needed if your page or print is dark.</small></span></label>
+    </div></details>
+    <p id="msg" role="status"></p>
+    <div class="save"><button type="button" id="png" disabled>Save PNG</button><button type="button" id="svg" disabled>Save SVG</button></div>
+  </div>
+</form>
+<section id="stage" aria-label="Choose a look">
+  <div id="looks" role="radiogroup" aria-label="Look">
+    <label class="look" id="look-full"><input type="radio" name="look" value="full" aria-describedby="say-full" checked>
+      <span class="sheet"><canvas class="out"></canvas><canvas class="orig"></canvas><span class="wait">Drawing</span></span>
+      <span class="name"><i></i>Full logo</span><span class="say" id="say-full">The code covers everything, inside and around your logo. Easiest to scan.</span></label>
+    <label class="look" id="look-inside"><input type="radio" name="look" value="inside" aria-describedby="say-inside">
+      <span class="sheet"><canvas class="out"></canvas><canvas class="orig"></canvas><span class="wait">Drawing</span></span>
+      <span class="name"><i></i>Inside the logo</span><span class="say" id="say-inside">The code lives in the letters or shape itself. Nothing outside it.</span></label>
+  </div>
   <div class="foot">
-    <div style="flex:1 1 300px"><p id="verdict" aria-live="polite">Loading</p><ul id="checks"></ul><p id="size" style="margin:8px 0 0;font-size:15px"></p></div>
+    <div style="flex:1 1 300px"><p id="verdict" aria-live="polite">Loading</p><ul id="checks"></ul><p id="size"></p></div>
     <button type="button" id="peek" aria-pressed="false">Hold to see original</button>
   </div>
 </section>

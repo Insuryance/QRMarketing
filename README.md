@@ -1,24 +1,29 @@
 # QRMarketing
 
-Turn a logo into a QR code. The logo stays whole, the code takes the logo's outline, and scanning the logo opens your link.
+Turn a logo into a QR code. Scan the logo, and your link opens. Two looks, one upload:
 
-![Sample logos, each one a working QR code](samples/overview.png)
+| **Full logo** | **Inside the logo** |
+|---|---|
+| The code covers everything, inside and around the mark | The code lives in the letters or shape itself, with nothing outside |
+| **Easiest to scan.** Use it for print, packaging and wordmarks | Closest to your real logo. Use it large, on white |
 
-The usual "logo QR" is a square code with a small logo pasted over the middle. Here the logo *is* the code. A solid logo (circle, shield, heart) is filled by it. Lettering and open symbols carry it **inside their own strokes**, with nothing around them.
+![Five sample logos in both looks: full on top, inside below](samples/overview.png)
+
+The usual "logo QR" is a square code with a small logo pasted over the middle. Here the logo *is* the code.
 
 ## Examples
 
-Scan one: point your phone at the screen and the brand's own website opens.
+Point your phone at one and the brand's own website opens.
 
-| Google | Meta | Domino's |
-|:---:|:---:|:---:|
-| <img src="examples/google-qr.png" width="260" alt="Google logo as a QR code that opens google.com"> | <img src="examples/meta-qr.png" width="260" alt="Meta logo as a QR code that opens meta.com"> | <img src="examples/dominos-qr.png" width="260" alt="Domino's logo as a QR code that opens dominos.com"> |
-| opens google.com | opens www.meta.com | opens dominos.com |
+| | Full logo | Inside the logo |
+|:---|:---:|:---:|
+| **Google** | <img src="examples/google-qr-full.png" width="230" alt="Google, full look, as a working QR code"> | <img src="examples/google-qr-inside.png" width="230" alt="Google, inside look, as a working QR code"> |
+| **Meta** | <img src="examples/meta-qr-full.png" width="230" alt="Meta, full look, as a working QR code"> | <img src="examples/meta-qr-inside.png" width="230" alt="Meta, inside look, as a working QR code"> |
+| **Domino's** | <img src="examples/dominos-qr-full.png" width="230" alt="Domino's, full look, as a working QR code"> | <img src="examples/dominos-qr-inside.png" width="230" alt="Domino's, inside look, as a working QR code"> |
+| **Amazon** | <img src="examples/amazon-qr-full.png" width="230" alt="Amazon, full look, as a working QR code"> | <img src="examples/amazon-qr-inside.png" width="230" alt="Amazon, inside look, as a working QR code"> |
+| **Walmart** | <img src="examples/walmart-qr-full.png" width="230" alt="Walmart, full look, as a working QR code"> | <img src="examples/walmart-qr-inside.png" width="230" alt="Walmart, inside look, as a working QR code"> |
 
-| Amazon | Walmart |
-|:---:|:---:|
-| <img src="examples/amazon-qr.png" width="260" alt="Amazon logo as a QR code that opens amazon.com"> | <img src="examples/walmart-qr.png" width="260" alt="Walmart logo as a QR code that opens walmart.com"> |
-| opens amazon.com | opens walmart.com |
+Walmart shows the limit: each ray is so thin that its inside code is tiny. For thin marks, choose Full logo. The app tells you when that is the case.
 
 <sub>Unofficial demos. These logos are trademarks of their owners, who have no connection with this project and have not endorsed it.</sub>
 
@@ -42,63 +47,56 @@ npm start
 
 Open http://localhost:8080, then:
 
-1. **Choose a logo**: PNG, SVG or JPG. A PNG or SVG with a transparent background works best.
+1. **Choose a logo**: PNG, SVG or JPG. A transparent background works best.
 2. **Type the link it opens**, such as `yourcompany.com`. Keep it short.
-3. **Look at the preview.** The scan checks run by themselves. If one fails, move the **Balance** slider, or set the dots to **Large**.
-4. Thin logo? Tick **Place the logo on a coloured tile** and pick the brand colour.
-5. For lettering, choose where the code goes: **Best scan**, **Whole logo** or **One part**.
-6. **Save PNG** for posts and websites, or **Save SVG** for print.
-7. **Scan the saved file with a real phone** before you share it.
+3. **Pick a look.** Both appear side by side, each already test-scanned.
+4. **Adjust it.** Full logo: the background and the logo colour. Inside the logo: which letter or part holds the code.
+5. **Save PNG** for posts and websites, or **Save SVG** for print.
+6. **Scan the saved file with a real phone** before you share it.
 
 It is a static site with no account. Logos never leave the browser.
 
-**Or make one from the command line**
+**Or make both from the command line**
 
-The bare logos behind the examples are in `examples/logos`, so you can rebuild every one:
+```sh
+node bin/qrlogo.mjs logo.png yourcompany.com --post
+```
+
+That writes `logo-qr-full.png` and `logo-qr-inside.png`, square and ready to post, and prints how many of the five scan checks each one passed. The bare logos behind the examples are in `examples/logos`, so you can rebuild them:
 
 ```sh
 node bin/qrlogo.mjs examples/logos/google.png  https://google.com   -o google-qr.png  --post
 node bin/qrlogo.mjs examples/logos/dominos.png https://dominos.com  -o dominos-qr.png --post
-node bin/qrlogo.mjs examples/logos/meta.png    https://www.meta.com -o meta-qr.png    --post --tile "#0064E0" --mark "#FFFFFF"
-node bin/qrlogo.mjs examples/logos/amazon.png  https://amazon.com   -o amazon-qr.png  --post --tile "#232F3E" --mark "#FFFFFF"
-node bin/qrlogo.mjs examples/logos/walmart.png https://walmart.com  -o walmart-qr.png --post --tile "#0053E2" --fill 0.72
+node bin/qrlogo.mjs examples/logos/meta.png    https://www.meta.com -o meta-qr.png    --post --style both --tile "#0064E0"
+node bin/qrlogo.mjs examples/logos/amazon.png  https://amazon.com   -o amazon-qr.png  --post --style both --tile "#232F3E"
+node bin/qrlogo.mjs examples/logos/walmart.png https://walmart.com  -o walmart-qr.png --post --style both --tile "#0053E2" --fill 0.72
 ```
-
-Then use your own:
-
-```sh
-node bin/qrlogo.mjs logo.png yourcompany.com -o out.png --post
-```
-
-It prints whether each of the five scan checks passed.
-
-### Inside the logo, or on a tile?
-
-| | Inside the logo | On a tile |
-|---|---|---|
-| Looks like | The logo itself, with the code in its thickest part (Google above) | An app icon, with the code filling it (Meta, Amazon, Walmart above) |
-| Choose it when | The logo has a wide solid area | The logo is thin, open or lettering |
-| Scanning | Good, but the code is small, so show the logo large | **Best** |
-| How | Nothing to add, or `--shape inside` | `--tile "#0053E2"`, or tick **Place the logo on a coloured tile** |
-
-If a phone struggles with an inside code, switch to a tile.
 
 ### Command line options
 
-| Option | Values | Default |
+| Option | What it does | Default |
 |---|---|---|
-| `--shape` | `auto`, `inside` (in the ink), `outline` (fill the shape), `circle`, `square` | `auto` |
-| `--part` | `1`, `2`, ... puts one code in that letter or tile, in reading order | off |
-| `--spread` | `auto` (one sure code) or `whole` (every part) | `auto` |
-| `--tile` | Places the logo on a rounded square in this colour, such as `"#0053E2"` | off |
-| `--mark` | With `--tile`: redraws the logo in one colour, such as `"#FFFFFF"` | own colours |
-| `--fill` | With `--tile`: how much of the tile the logo spans | `0.62` |
-| `--paper` | Adds a white background with a margin | off |
-| `--post` | The same, but square, ready for X or Instagram | off |
-| `--detail` | QR version, 4 to 20. Higher means finer dots | `6` |
-| `--level` | Error correction `L`, `M`, `Q`, `H`. Higher survives more damage, but follows the logo less | `M` |
+| `--style` | `full`, `inside` or `both` | `both` |
+| `-o` | Where to save, `.png` or `.svg` | next to you, named after the logo |
+| `--post` | White square, ready for X or Instagram | off |
+| `--paper` | White margin that follows the logo's shape | off |
+| `--size` | Longer side in pixels | `1600` |
+| `--tile` | Full: background colour, such as `"#0053E2"` | suggested from the logo |
+| `--mark` | Full: redraws the logo in one colour, such as `"#FFFFFF"` | changed only if it would fade into the tile |
+| `--fill` | Full: how much of the tile the logo spans | `0.62` |
+| `--part` | Inside: use this letter or tile, `1`, `2`, ... in reading order | the best spot |
+
+<details><summary>Expert options</summary>
+
+| Option | What it does | Default |
+|---|---|---|
+| `--detail` | QR version, 4 to 20. Higher means finer squares | `6` |
 | `--strength` | 0 (clearest logo) to 1 (easiest scan) | chosen by scan checks |
-| `--size` | Longer side in pixels (PNG) | `1600` |
+| `--level` | Error correction `L`, `M`, `Q`, `H` (full look) | `M` |
+| `--shape` | Skips the two looks: `auto`, `inside`, `outline`, `circle`, `square` | off |
+| `--spread` | With `--style inside`: `whole` puts a code in every part. Several codes compete, so it scans less surely | `auto` |
+
+</details>
 
 ## How a camera reads a QR code
 
@@ -161,20 +159,15 @@ The same test on codes inside a logo's strokes (the two OpenCV readers, 12 photo
 5. **Big cells beat clever ones.** Use the smallest version that fits. Short links help.
 6. **Put the logo in the padding, not in the error correction.** Error correction is for dirt, glare and creases.
 7. **One code per picture.** Several codes compete for the camera's attention.
-8. **Brightness, not colour.** Dark ink on a light background.
+8. **Brightness, not colour.** Dark ink on a light background, and one tone of ink under the code, not two.
 9. **Judge by strict readers, then by a real phone.** A pass from a forgiving scanner proves little.
 
 ## How this project applies it
 
-1. **Look at the logo.** `analyse()` in `src/compose.js` decides what it is. A *badge* has a solid outline with room for a code. *Strokes* are lettering or an open symbol. *Light* artwork has no ink to work with and goes on a dark plate.
-2. **Spare capacity.** `src/qr.js` uses the part of a QR that readers skip. Everything after the link is padding, so those bits are free to choose. Gaussian elimination over the Reed-Solomon code picks values that put dark and light modules where we want them, without spending error correction.
-3. **Badges.** The code fills the shape. It may tilt 45 degrees or turn so its corner markers miss lettering. Cells are drawn only where the code disagrees with the artwork.
-4. **Strokes.** `src/inside.js` searches orientations, sizes and positions for spots where the corner markers, the timing lines, and the edge that spells the link all land on solid ink. Spare capacity then blanks every module outside the ink. Host names may travel in capitals, which browsers treat the same, because that packs tighter. Format bits are stored twice, so only one copy has to land on ink. `src/strokes.js` then offers two layouts:
-   - **Best scan** (default): one code across the entire symbol when its shape allows, stretched up to 1.5 to 1 to match. Otherwise one code in the part that reads best.
-   - **Whole logo:** as above, but if no single code fits, one in every letter or tile that can hold it. It looks more even and scans less surely.
-   - **One part:** a single code in the letter, tile or side you pick.
-
-   The curved or slanted edges inside the code are then snapped to its grid (rule 3).
+1. **Look at the logo.** `analyse()` in `src/compose.js` decides whether it is a solid shape or an open mark.
+2. **Spare capacity.** `src/qr.js` uses the part of a QR that readers skip. Everything after the link is padding, so those bits are free to choose. Gaussian elimination over the Reed-Solomon code picks values that put dark and light cells where we want them, without spending error correction.
+3. **Full logo.** A solid shape is used as it is. Anything else goes on a tile whose colour `src/tile.js` suggests from the logo. The code fills the shape, and cells are drawn only where the code disagrees with the artwork.
+4. **Inside the logo.** `src/inside.js` searches orientations, sizes and positions for a spot where the corner markers, the timing lines and the link itself all land on solid ink of one tone. Spare capacity blanks every cell outside the ink. `src/strokes.js` then weaves the same cells through the rest of the mark on the same grid, with a solid rim, so it reads as one piece with a crisp outline. On a solid shape the main colour is the ink and the artwork is left untouched. Host names may travel in capitals, which browsers treat the same, because that packs tighter.
 5. **Checks.** `src/verify.js` views the finished logo straight on, small, out of focus, tilted and in dim light with two readers: ZXing, and the stricter `@paulmillr/qr`. A check passes only when both read it. For lettering, several positions are photographed and the one read most often wins.
 
 ## Tested
@@ -183,15 +176,17 @@ The same test on codes inside a logo's strokes (the two OpenCV readers, 12 photo
 
 `test/phone_bench.py` photographs each whole logo 12 ways with 8 scanners. Four are forgiving (ZXing, ZBar, jsQR, WeChat's) and four strict (`@paulmillr/qr`, two from OpenCV, BoofCV):
 
-| | Strict readers, of 48 | All, of 96 |
+| Strict readers, of 48 | Full logo | Inside the logo |
 |---|---|---|
-| Meta, Amazon, Walmart (tile) | 45 to 47 | 93 to 95 |
-| Google (inside the G) | 43 | 89 |
-| Domino's (inside one tile) | 39 | 87 |
-| Solid sample logos | 40 to 45 | 88 to 93 |
-| Wordmark sample, code inside one letter | **14** | 29 |
+| Google | 41 | 41 |
+| Meta | 47 | 33 |
+| Domino's | 42 | 39 |
+| Amazon | 46 | 32 |
+| Walmart | 45 | 19 |
+| Solid sample logos (heart, shield, orbit, coffee, leaf) | 40 to 45 | 30 to 47 |
+| Thin wordmark sample | 47 | 9 |
 
-The wordmark is the weak spot: a code inside one letter of a long word is tiny. Put wordmarks on a tile.
+A full look is dependable for any logo. An inside look depends on how much solid ink the logo has: the code is small, so the simulated distant shots miss it first. Show it large.
 
 Run it on your own images:
 
@@ -212,9 +207,9 @@ No. The link is stored in the picture itself. There is no redirect service, acco
 
 - **Keep the link short.** Every character uses bits that could have followed the logo.
 - **Print a link you control** (`yourcompany.com/go`) that redirects. A printed code cannot be changed; a redirect can, and it lets you count scans.
-- Bold, high-contrast logos work best. Fine print inside a logo will pick up cells.
-- **Give lettering codes room.** The code sits in a small part of the word, so a wordmark needs to be larger than a badge: often 60 to 110 mm wide, against 25 to 40 mm. The app shows the minimum for each logo.
-- Put lettering codes on white or a light colour. They do not scan on dark backgrounds.
+- Bold, high-contrast logos work best. Fine print in a full look will pick up cells.
+- **Give inside codes room.** The app shows the smallest print size for each one.
+- Put inside codes on white or a light colour. They do not scan on dark backgrounds.
 
 ## Layout
 

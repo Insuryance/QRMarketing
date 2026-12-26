@@ -21,15 +21,22 @@ function table(ink, w, h) {
     const i = y0 * (w + 1) + x0;
     return (sat[i] * (1 - fx) + sat[i + 1] * fx) * (1 - fy) + (sat[i + w + 1] * (1 - fx) + sat[i + w + 2] * fx) * fy;
   };
-  return (x, y, s, t = s) => at(x + s, y + t) - at(x, y + t) - at(x + s, y) + at(x, y);
+  const exact = (x, y, s, t = s) => at(x + s, y + t) - at(x, y + t) - at(x + s, y) + at(x, y);
+  // To the nearest pixel: good enough to throw out hopeless spots, and many times faster.
+  const W = w + 1;
+  exact.rough = (x, y, s) => {
+    const x0 = (x + 0.5) | 0, y0 = ((y + 0.5) | 0) * W, x1 = Math.min(w, (x + s + 0.5) | 0), y1 = Math.min(h, (y + s + 0.5) | 0) * W;
+    return sat[y1 + x1] - sat[y1 + x0] - sat[y0 + x1] + sat[y0 + x0];
+  };
+  return exact;
 }
 
 /**
  * Candidate spots over several orientations, best first.
  * masks: [{ deg, ink: Float32Array, w, h, ref }] where ref is one logo-wide length in mask pixels,
- * so sizes compare fairly across orientations. floor: smallest code, as a share of the mask.
+ * so sizes compare fairly across orientations. floor: smallest code, as a share of the mask. most: largest.
  */
-export function searchSpots(masks, { text, head }, { from, to }, keep = 6, floor = 0) {
+export function searchSpots(masks, { text, head }, { from, to }, keep = 6, floor = 0, most = 1) {
   const markWeight = 1.4;
   
   let pool = [], bar = -Infinity;
@@ -50,7 +57,8 @@ export function searchSpots(masks, { text, head }, { from, to }, keep = 6, floor
     // Tilted codes are fine but look less tidy, so they must earn it.
     const lean = mask.deg % 90 ? 0.12 : 0;
     return (x, y, mod) => {
-      const S = mod * N, f = mod * 7, area = f * f;
+      const S = mod * N, f = mod * 7, area = f * f, least = area * 0.66, rough = box.rough;
+      if (rough(x, y, f) < least || rough(x + S - f, y, f) < least || rough(x, y + S - f, f) < least) return null;
       const a = box(x, y, f) / area;
       if (a < 0.72) return null;
       const b = box(x + S - f, y, f) / area;
@@ -76,7 +84,7 @@ export function searchSpots(masks, { text, head }, { from, to }, keep = 6, floor
       const score = scorer(mask, v), N = v * 4 + 17;
       if (!score) continue;
       const least = Math.max(mask.ref * 0.0035, (floor * Math.min(mask.w, mask.h)) / N);
-      for (let mod = Math.min(mask.w, mask.h) / N; mod > least && Math.log(mod / mask.ref) + markWeight > bar; mod *= floor ? 0.97 : 0.93) {
+      for (let mod = (most * Math.min(mask.w, mask.h)) / N; mod > least && Math.log(mod / mask.ref) + markWeight > bar; mod *= floor ? 0.97 : 0.93) {
         const S = mod * N, step = Math.max(1, mod * 0.8);
         for (let y = 0; y + S <= mask.h + 0.01; y += step)
           for (let x = 0; x + S <= mask.w + 0.01; x += step) {

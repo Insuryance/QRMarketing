@@ -95,3 +95,26 @@ test('one part or the whole wordmark can carry the code', async () => {
   const x = g.grid[0] * c + g.grid[2] * c + g.grid[4];
   assert.ok(x > b.x && x < b.x + b.w, 'the code sits in the chosen letter');
 });
+
+test('every logo gets a full look, on a tile only when it is not already a solid shape', async () => {
+  const { needsTile, suggestTile } = await import('../src/index.js');
+  const load = (n) => readImage(`samples/logos/${n}.png`);
+  assert.equal(needsTile(load('monogram')), true);
+  assert.equal(needsTile(load('roastery')), false);
+  assert.deepEqual(suggestTile(load('monogram')), { colour: '#0B6B4F', mark: '#FFFFFF', brand: '#0B6B4F' });
+  const r = await generate('samples/logos/monogram.png', 'example.com/menu', { size: 600, style: 'full' });
+  assert.equal(r.plan.mode, 'badge');
+  assert.ok(r.checks.filter((c) => c.ok).length >= r.checks.length - 1);
+});
+
+test('the inside look adds nothing outside the mark and keeps every timing cell', async () => {
+  const r = await generate('samples/logos/monogram.png', 'example.com/menu', { size: 1000, style: 'inside' });
+  assert.equal(r.plan.mode, 'inside');
+  assert.equal(r.plan.codes.length, 1);
+  assert.equal(r.plan.codes[0].gaps, 0);
+  const src = readImage('samples/logos/monogram.png'), { cut, bounds, resample } = await import('../src/logo.js');
+  const b = bounds(cut(src)), was = resample(src, b.x, b.y, b.w, b.h, r.image.width, r.image.height);
+  let added = 0, ink = 0;
+  for (let i = 3; i < was.length; i += 4) { if (was[i] > 0.5) ink++; else if (r.image.data[i] > 128 && was[i] < 0.02) added++; }
+  assert.ok(added < ink * 0.01, `${added} of ${ink}`);
+});

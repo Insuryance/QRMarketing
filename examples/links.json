@@ -1,1 +1,12 @@
-{"google-qr":"https://google.com","dominos-qr":"https://dominos.com","meta-qr":"https://www.meta.com","amazon-qr":"https://amazon.com","walmart-qr":"https://walmart.com"}
+{
+ "google-qr-full": "https://google.com",
+ "google-qr-inside": "https://google.com",
+ "meta-qr-full": "https://www.meta.com",
+ "meta-qr-inside": "https://www.meta.com",
+ "dominos-qr-full": "https://dominos.com",
+ "dominos-qr-inside": "https://dominos.com",
+ "amazon-qr-full": "https://amazon.com",
+ "amazon-qr-inside": "https://amazon.com",
+ "walmart-qr-full": "https://walmart.com",
+ "walmart-qr-inside": "https://walmart.com"
+}

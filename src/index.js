@@ -1,7 +1,7 @@
 import { plan, analyse, draw, raster, toSVG, onPaper, svgOnPaper, normaliseLink } from './compose.js';
 import { check, CHECKS, PHONE, makeStrictDecoder, makeWasmDecoder } from './verify.js';
-import { onTile } from './tile.js';
-export { onTile, plan, analyse, draw, raster, toSVG, onPaper, svgOnPaper, normaliseLink, check, CHECKS, makeStrictDecoder, makeWasmDecoder };
+import { onTile, suggestTile, pairWith } from './tile.js';
+export { onTile, suggestTile, plan, analyse, draw, raster, toSVG, onPaper, svgOnPaper, normaliseLink, check, CHECKS, makeStrictDecoder, makeWasmDecoder };
 
 // Starts above zero on purpose: a print run needs headroom beyond the bare minimum.
 export const STEPS = [0.3, 0.45, 0.6, 0.8, 1];
@@ -25,22 +25,24 @@ async function lightest(p, readers, steps = STEPS) {
 }
 
 /** Plan, try the options, keep the best. Resolves to { plan, strength, checks }. */
-export async function autoPlan(image, link, opts, readers) {
+export async function autoPlan(image, link, opts, readers, pause = () => {}) {
   const first = plan(image, link, opts);
   let best = null;
   if (first.mode === 'inside') {
     // Position decides more than anything, so photograph the whole logo with the code at each
-    // spot. Every dot outside the ink costs a little, to keep the logo clean.
+    // spot. Big cells matter most to strict readers, and rank already counts that.
     let top = null;
-    for (let pick = 0; pick < first.choices; pick++) {
+    for (let pick = 0; pick < Math.min(5, first.choices); pick++) {
+      await pause(); // lets a web page stay responsive
       const p = pick ? plan(image, link, { ...opts, pick }) : first;
-      const shots = await check(raster(p, draw(p, 0.5), 1200), p.text, readers, PHONE);
-      const score = shots.reduce((n, c) => n + c.reads, 0) + p.codes[0].rank * 1.5;
+      const shots = await check(raster(p, draw(p, 0.5), 1000), p.text, readers, PHONE);
+      const score = shots.reduce((n, c) => n + c.reads, 0) + p.codes[0].rank * 2.5;
       if (!top || score > top.score) top = { p, score };
     }
     return trial(top.p, 0.5, readers);
   }
   for (let detail = opts.detail ?? 6; detail >= 4; detail--) {
+    await pause();
     const p = best ? plan(image, link, { ...opts, detail }) : first;
     if (best && p.qr.version >= best.plan.qr.version) break;
     const r = await lightest(p, readers);
@@ -49,4 +51,20 @@ export async function autoPlan(image, link, opts, readers) {
     if (best.reads >= best.full - 1 && best.strength <= 0.6) break;
   }
   return best;
+}
+
+/**
+ * The two finished looks.
+ *   full    the code covers the complete logo, inside and around the mark. A logo that is already
+ *           a solid shape is used as it is; anything else sits on a tile. Easiest to scan.
+ *   inside  the code lives in the ink of the mark itself, with nothing outside it.
+ */
+export const STYLES = ['full', 'inside'];
+export const needsTile = (image) => { const a = analyse(image); return a.kind !== 'badge' || a.holes > 0.3; };
+
+/** The artwork a style starts from. tile: { colour, mark, share } to choose, false for none. */
+export function dress(image, style, tile) {
+  if (style === 'inside' || tile === false) return image;
+  if (!tile && !needsTile(image)) return image;
+  return onTile(image, { ...(tile?.colour ? pairWith(image, tile.colour) : suggestTile(image)), ...tile });
 }
