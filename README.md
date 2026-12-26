@@ -6,21 +6,71 @@ Turn a logo into a QR code. The logo stays whole, the code takes the logo's outl
 
 The usual "logo QR" is a square code with a small logo pasted over the middle. Here the logo *is* the code. A solid logo (circle, shield, heart) is filled by it. Lettering and open symbols carry it **inside their own strokes**, with nothing around them.
 
-## Run it
+## Examples
 
-It is a static site with no server and no account. Logos never leave the browser.
+Scan one: point your phone at the screen and the brand's own website opens.
+
+| Google | Meta | Domino's |
+|:---:|:---:|:---:|
+| <img src="examples/google-qr.png" width="260" alt="Google logo as a QR code that opens google.com"> | <img src="examples/meta-qr.png" width="260" alt="Meta logo as a QR code that opens meta.com"> | <img src="examples/dominos-qr.png" width="260" alt="Domino's logo as a QR code that opens dominos.com"> |
+| opens google.com | opens www.meta.com | opens dominos.com |
+
+| Amazon | Walmart |
+|:---:|:---:|
+| <img src="examples/amazon-qr.png" width="260" alt="Amazon logo as a QR code that opens amazon.com"> | <img src="examples/walmart-qr.png" width="260" alt="Walmart logo as a QR code that opens walmart.com"> |
+| opens amazon.com | opens walmart.com |
+
+<sub>Unofficial demos. These logos are trademarks of their owners, who have no connection with this project and have not endorsed it.</sub>
+
+## Make your own
+
+You need [Node.js](https://nodejs.org) 20 or newer. The web app also uses Python 3 as its local server.
+
+**1. Get the code**
 
 ```sh
-npm install      # only needed for the command line and tests
-npm start        # then open http://localhost:8080
+git clone https://github.com/Insuryance/QRMarketing.git
+cd QRMarketing
+npm install
 ```
 
-From the command line:
+**2. Make a code in the browser**
 
 ```sh
-node bin/qrlogo.mjs logo.png yourcompany.com/offer -o out.png
-node bin/qrlogo.mjs logo.png yourcompany.com/offer -o out.svg --shape circle --detail 8
+npm start
 ```
+
+Open http://localhost:8080, then:
+
+1. **Choose a logo**: PNG, SVG or JPG. A PNG or SVG with a transparent background works best.
+2. **Type the link it opens**, such as `yourcompany.com`. Keep it short.
+3. **Look at the preview.** The scan checks run by themselves. If one fails, move the **Balance** slider, or set the dots to **Large**.
+4. For lettering, choose where the code goes: **Best scan**, **Whole logo** or **One part**.
+5. **Save PNG** for posts and websites, or **Save SVG** for print.
+6. **Scan the saved file with a real phone** before you share it.
+
+It is a static site with no account. Logos never leave the browser.
+
+**Or make one from the command line**
+
+The logos behind the examples are in `examples/logos`, so you can try it straight away:
+
+```sh
+node bin/qrlogo.mjs examples/logos/meta.png https://www.meta.com -o meta-qr.png --paper
+```
+
+Then use your own:
+
+```sh
+node bin/qrlogo.mjs logo.png yourcompany.com -o out.png --paper
+node bin/qrlogo.mjs logo.png yourcompany.com -o out.svg --shape circle --detail 8
+```
+
+It prints whether each of the five scan checks passed. Of the examples, Google misses the strict dim-light check, because its yellow is close to white in brightness; the other four pass all five.
+
+**Get the look of the examples.** Google, Meta, Amazon and Walmart are thin or open marks, so each was first placed on a rounded square in white or a brand colour, like an app icon. Do that in any design tool, let the logo take up about two thirds of the width, export a PNG, and use that as your logo. The code then has the entire tile to fill, and the logo stays clear. Domino's needed no tile.
+
+### Command line options
 
 | Option | Values | Default |
 |---|---|---|
@@ -122,7 +172,7 @@ And on real logos:
 | Solid sample logos | 43 to 55 |
 | Wordmark sample, code inside a letter | 27 |
 
-`test/scan_bench.py` is an older, gentler test. The encoder's plain output matches the Python `qrcode` library bit for bit. Brand logos are trademarks of their owners, so they are not in this repo.
+`test/scan_bench.py` is an older, gentler test. The encoder's plain output matches the Python `qrcode` library bit for bit. The brand logos in `examples/` are trademarks of their owners and are there only to show the result.
 
 These are simulations: **always test the final file on real iPhones and Android phones.**
 
@@ -147,4 +197,5 @@ bin/                     command line, sample generator
 test/                    tests and scan benchmark
 vendor/                  readers used for the scan checks: ZXing (Apache 2.0, MIT) and @paulmillr/qr (MIT or Apache 2.0)
 samples/                 invented logos and their codes
+examples/                the five brand demos above, with the logos they were made from
 ```
