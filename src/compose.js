@@ -1,6 +1,6 @@
 // Lays the QR over the logo and draws it. All geometry is in module units.
 import { encode, minVersion, MAX_VERSION } from './qr.js';
-import { prepare, palette, resample, toGray, gray } from './logo.js';
+import { prepare, placeSquare, palette, resample, toGray, gray } from './logo.js';
 
 const css = ([r, g, b]) => '#' + [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
 const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -25,8 +25,9 @@ export function plan(image, link, { shape = 'auto', level = 'M', detail = 6 } = 
   const N = version * 4 + 17;
   const { width: W, height: H } = logo.art;
   // One clear module around the symbol stays inside the outline.
-  const mod = logo.square.side / (N + 2);
-  const ox = logo.square.x + mod, oy = logo.square.y + mod;
+  const spot = logo.shape === 'outline' ? placeSquare(logo.art, logo.square, N) : logo.square;
+  const mod = spot.side / (N + 2);
+  const ox = spot.x + mod, oy = spot.y + mod;
   const cols0 = -Math.ceil(ox / mod), rows0 = -Math.ceil(oy / mod);
   const cols1 = Math.ceil((W - ox) / mod), rows1 = Math.ceil((H - oy) / mod);
   const gw = cols1 - cols0, gh = rows1 - rows0;

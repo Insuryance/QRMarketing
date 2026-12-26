@@ -34,8 +34,8 @@ node bin/qrlogo.mjs logo.png yourcompany.com/offer -o out.svg --shape circle --d
 
 1. **Outline.** `src/logo.js` finds the logo's silhouette (from transparency, or by removing a white page) and the largest square that fits inside it. The QR sits there; matching dots fill the rest of the shape. Logos too thin to hold a code, such as wordmarks, go on a plate instead.
 2. **A code that follows the logo.** `src/qr.js` uses the QR's own spare capacity. Everything after the link is padding that readers skip, so those bits are free to choose. Gaussian elimination over the Reed-Solomon code picks values that make modules land dark where the logo is dark and light where it is light. About 74% of modules agree with the logo this way, against 50% by chance, **without spending any error correction**.
-3. **Dots only where needed.** `src/compose.js` leaves agreeing modules untouched and draws a small dot, in the logo's own colours, on the rest. Dots shrink over artwork and lettering.
-4. **It checks itself.** `src/verify.js` scans the result straight on, small, out of focus, tilted and in dim light, then uses the lightest treatment that passes.
+3. **Dots only where needed.** `src/compose.js` leaves agreeing modules untouched and draws a small dot, in the logo's own colours, on the rest. Dots shrink over artwork and lettering. The code also shifts or shrinks inside the shape so its corner markers avoid lettering where they can.
+4. **It checks itself.** `src/verify.js` scans the result straight on, small, out of focus, tilted and in dim light, then uses the lightest treatment that passes. If none does, it steps down to larger dots.
 
 ## Tested
 
@@ -43,11 +43,13 @@ node bin/qrlogo.mjs logo.png yourcompany.com/offer -o out.svg --shape circle --d
 
 | Decoder | Styled samples |
 |---|---|
-| ZXing (C++) | 73 / 78 |
-| ZBar | 62 / 78 |
+| ZXing (C++) | 74 / 78 |
+| ZBar | 63 / 78 |
 | OpenCV | 0 / 78 |
 
-All five ZXing misses are heavy blur. ZBar also struggles with dim, grainy images, as it does with ordinary QR codes. The encoder's plain output matches the Python `qrcode` library bit for bit. OpenCV's built-in detector does not find dot-styled codes at all, though it reads this encoder's output when drawn as plain squares. These are simulations: **test a printed proof on real iPhones and Android phones before a print run.**
+All four ZXing misses are heavy blur. ZBar also struggles with dim, grainy images, as it does with ordinary QR codes. The encoder's plain output matches the Python `qrcode` library bit for bit. OpenCV's built-in detector does not find dot-styled codes at all, though it reads this encoder's output when drawn as plain squares. These are simulations: **test a printed proof on real iPhones and Android phones before a print run.**
+
+The same benchmark on 29 logo files from 28 well-known brands gave 359 of 377 with ZXing: 17 misses under heavy blur and one under soft focus. Those logos are trademarks of their owners, so neither the files nor the codes are in this repo.
 
 ## Getting the best result
 

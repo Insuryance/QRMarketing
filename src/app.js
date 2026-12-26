@@ -1,4 +1,4 @@
-import { plan, draw, raster, toSVG, check, autoStrength, makeDecoder } from './index.js';
+import { plan, draw, raster, toSVG, check, autoPlan, makeDecoder } from './index.js';
 
 const $ = (id) => document.getElementById(id);
 const decode = makeDecoder(window.ZXing);
@@ -61,15 +61,15 @@ async function update() {
   try {
     const link = $('link').value, shape = choice('shape'), detail = Number(choice('detail'));
     const key = [link, shape, detail].join('|');
-    if (!current || current.key !== key || current.image !== image)
-      current = Object.assign(plan(image, link, { shape, detail }), { key, image });
-    const p = current;
     let checks = null;
     if (!manual) {
-      const best = autoStrength(p, decode);
+      const best = autoPlan(image, link, { shape, detail }, decode);
+      current = Object.assign(best.plan, { key, image });
       $('strength').value = best.strength;
       checks = best.checks;
-    }
+    } else if (!current || current.key !== key || current.image !== image)
+      current = Object.assign(plan(image, link, { shape, detail }), { key, image });
+    const p = current;
     const s = Number($('strength').value);
     items = draw(p, s);
     paint($('out'), raster(p, items, 1200));

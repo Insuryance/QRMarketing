@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { PNG } from 'pngjs';
 import jpeg from 'jpeg-js';
 import * as ZXing from '@zxing/library';
-import { plan, draw, raster, toSVG, autoStrength, check, makeDecoder } from '../src/index.js';
+import { plan, draw, raster, toSVG, autoPlan, check, makeDecoder } from '../src/index.js';
 
 export const decode = makeDecoder(ZXing.QRCodeReader ? ZXing : ZXing.default);
 export const readImage = (f) => {
@@ -17,13 +17,17 @@ export const readImage = (f) => {
 export const png = (img) => PNG.sync.write(Object.assign(new PNG({ width: img.width, height: img.height }), { data: Buffer.from(img.data.buffer) }));
 
 export function generate(file, link, { strength, size = 1600, ...opts } = {}) {
-  const p = plan(readImage(file), link, opts);
-  const picked = strength === undefined
-    ? autoStrength(p, decode)
-    : { strength, checks: check(raster(p, draw(p, strength), 800), p.text, decode) };
+  const image = readImage(file);
+  let picked;
+  if (strength === undefined) picked = autoPlan(image, link, opts, decode);
+  else {
+    const p = plan(image, link, opts);
+    picked = { plan: p, strength, checks: check(raster(p, draw(p, strength), 800), p.text, decode) };
+  }
+  const p = picked.plan;
   const items = draw(p, picked.strength);
   const art = 'data:image/png;base64,' + png(p.logo.art).toString('base64');
-  return { plan: p, ...picked, image: raster(p, items, size), svg: () => toSVG(p, items, art) };
+  return { ...picked, image: raster(p, items, size), svg: () => toSVG(p, items, art) };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {

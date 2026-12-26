@@ -16,3 +16,16 @@ export function autoStrength(p, decode) {
   }
   return best;
 }
+
+/** plan + autoStrength. If fine dots cannot pass every check, step down to larger ones. */
+export function autoPlan(image, link, opts, decode) {
+  let best = null;
+  for (let detail = opts.detail ?? 6; detail >= 4; detail--) {
+    const p = plan(image, link, { ...opts, detail });
+    if (best && p.qr.version >= best.plan.qr.version) break;
+    const r = { plan: p, ...autoStrength(p, decode) };
+    if (!best || r.passed > best.passed) best = r;
+    if (best.passed === best.checks.length) break;
+  }
+  return best;
+}

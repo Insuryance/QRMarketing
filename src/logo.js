@@ -168,7 +168,7 @@ export function prepare(input, shape = 'auto') {
   // A logo that already has this outline fills the plate instead of floating in it.
   const fit = used === 'circle'
     ? (roomy > 0.68 && Math.abs(bw - bh) < big * 0.05 && roomy < 0.8 ? big : corner * 1.02)
-    : (roomy > 0.8 ? big : big * 1.12);
+    : (roomy > 0.8 ? big : big * plateRoom(solid, w, x0 + bw / 2, y0 + bh / 2, x0, y0, x1, y1, big));
   const S = 1000;
   const px = resample(input, x0 + bw / 2 - fit / 2, y0 + bh / 2 - fit / 2, fit, fit, S, S);
   const art = new Uint8ClampedArray(S * S * 4);
@@ -198,6 +198,65 @@ function feather(art, mask, w, h) {
       // Keep the hard edge inside the outline so no page-colour fringe shows.
       art[(y * w + x) * 4 + 3] = mask[y * w + x] ? Math.min(255, Math.max(0, (s - 3) * 51)) : 0;
     }
+}
+
+/** How much bigger than the logo a square plate should be so corner markers miss the artwork. */
+function plateRoom(solid, w, cx, cy, x0, y0, x1, y1, big) {
+  let best = 1.12, low = Infinity;
+  for (let room = 1.12; room <= 1.5; room += 0.04) {
+    const S = big * room, L = cx - S / 2, T = cy - S / 2, m = S * 0.23;
+    let hit = 0, all = 0;
+    for (let y = y0; y <= y1; y += 3)
+      for (let x = x0; x <= x1; x += 3) {
+        if (!solid[y * w + x]) continue;
+        all++;
+        const u = x - L, v = y - T;
+        if ((u < m && v < m) || (u > S - m && v < m) || (u < m && v > S - m)) hit++;
+      }
+    const cost = (hit / all) * 5 + (room - 1.12) * 0.4;
+    if (cost < low) { low = cost; best = room; }
+  }
+  return best;
+}
+
+/**
+ * Choose where the QR square sits inside the roomiest square. Shrinking it a little can
+ * keep the corner markers off lettering. Trades marker damage against module size.
+ */
+export function placeSquare(art, max, N) {
+  const { width: W, height: H } = art;
+  const k = Math.min(1, 240 / Math.max(W, H));
+  const w = Math.round(W * k), h = Math.round(H * k);
+  const px = resample(art, 0, 0, W, H, w, h);
+  const y = new Float32Array(w * h);
+  for (let i = 0; i < y.length; i++) y[i] = gray(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]) + 255 * (1 - px[i * 4 + 3]);
+  // Summed-area table of edge strength, i.e. where the drawing and lettering are.
+  const sat = new Float64Array((w + 1) * (h + 1));
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      const o = j * w + i;
+      const solid = px[o * 4 + 3] > 0.99 && i + 1 < w && j + 1 < h && px[(o + 1) * 4 + 3] > 0.99 && px[(o + w) * 4 + 3] > 0.99;
+      const e = solid ? Math.hypot(y[o + 1] - y[o], y[o + w] - y[o]) : 0;
+      sat[(j + 1) * (w + 1) + i + 1] = e + sat[j * (w + 1) + i + 1] + sat[(j + 1) * (w + 1) + i] - sat[j * (w + 1) + i];
+    }
+  const total = sat[sat.length - 1] || 1;
+  const box = (x, z, s) => {
+    const c = (v, m) => Math.max(0, Math.min(m, Math.round(v * k)));
+    const a = c(x, w), b = c(z, h), e = c(x + s, w), f = c(z + s, h);
+    return sat[f * (w + 1) + e] - sat[b * (w + 1) + e] - sat[f * (w + 1) + a] + sat[b * (w + 1) + a];
+  };
+  let best = max, low = Infinity;
+  for (let q = 1; q >= 0.7; q -= 0.03) {
+    const side = max.side * q, spare = max.side - side, m = (side / (N + 2)) * 9;
+    for (const fx of [0.5, 0.25, 0.75, 0, 1])
+      for (const fy of [0.5, 0.25, 0.75, 0, 1]) {
+        const x = max.x + spare * fx, z = max.y + spare * fy;
+        const damage = (box(x, z, m) + box(x + side - m, z, m) + box(x, z + side - m, m)) / total;
+        const cost = damage + (1 - q) * 0.25 + (Math.abs(fx - 0.5) + Math.abs(fy - 0.5)) * 0.01;
+        if (cost < low - 1e-9) { low = cost; best = { x, y: z, side }; }
+      }
+  }
+  return best;
 }
 
 export function otsu(hist, total) {
@@ -248,7 +307,7 @@ export function palette(art, mask) {
   const darkPick = top(colours.filter((c) => c.y < split - 55), (c) => c.n * (1 + chroma(c) / 90))
     || top(colours.slice(), (c) => c.n * (0.05 + chroma(c) / 255));
   const lightPick = top(colours.filter((c) => c.y > 205), (c) => c.n);
-  const dark = darkPick ? (darkPick.y > 78 ? toGray(darkPick.rgb, 78) : darkPick.rgb.map(Math.round)) : [20, 20, 24];
+  const dark = darkPick ? (darkPick.y > 96 ? toGray(darkPick.rgb, 96) : darkPick.rgb.map(Math.round)) : [20, 20, 24];
   const light = lightPick ? (lightPick.y < 232 ? toGray(lightPick.rgb, 236) : lightPick.rgb.map(Math.round)) : WHITE.slice();
   return { split, dark, light };
 }

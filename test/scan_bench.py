@@ -1,9 +1,11 @@
 """Scan every PNG in a folder with three independent decoders under print/phone conditions.
 
     pip install opencv-python-headless zxing-cpp pyzbar numpy
-    python3 test/scan_bench.py samples/out
+    python3 test/scan_bench.py samples/out [links.json]
+
+links.json maps file name to the expected link; the default is https://example.com/<name>.
 """
-import pathlib, sys
+import json, pathlib, sys
 import cv2, numpy as np, zxingcpp
 try:
     from pyzbar import pyzbar
@@ -71,12 +73,14 @@ def decoders(im):
 if __name__ == '__main__':
     files = sorted(pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else 'samples/out').glob('*.png'))
     print(f"{'':16}" + ''.join(f'{f.stem[:11]:>12}' for f in files) + '   (z zxing, b zbar, o opencv)')
+    links = json.load(open(sys.argv[2])) if len(sys.argv) > 2 else {}
     hit = n = wrong = 0
+    per = {}
     each = {}
     for name, fn in CASES.items():
         row = ''
         for f in files:
-            want = f'https://example.com/{f.stem}'
+            want = links.get(f.stem, f'https://example.com/{f.stem}')
             cell = ''
             for d, texts in decoders(fn(f)).items():
                 ok = want in texts
@@ -85,7 +89,11 @@ if __name__ == '__main__':
                 cell += {'zxing': 'z', 'zbar': 'b', 'opencv': 'o'}[d] if ok else '.'
             hit += cell.strip('.') != ''
             n += 1
+            per.setdefault(f.stem, []).append(cell.strip('.') != '')
             row += f'{cell:>12}'
         print(f'{name:16}{row}')
     print(f'\nread by at least one decoder: {hit}/{n}   wrong reads: {wrong}')
     print('   '.join(f'{d} {sum(v)}/{len(v)}' for d, v in each.items()))
+    weak = {k: f'{sum(v)}/{len(v)}' for k, v in per.items() if not all(v)}
+    if weak:
+        print('missed at least one:', '  '.join(f'{k} {v}' for k, v in weak.items()))
