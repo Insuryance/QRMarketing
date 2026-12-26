@@ -49,7 +49,7 @@ node bin/qrlogo.mjs logo.png yourcompany.com/offer -o out.svg --shape circle --d
 
 All four ZXing misses are heavy blur. ZBar also struggles with dim, grainy images, as it does with ordinary QR codes. The encoder's plain output matches the Python `qrcode` library bit for bit. OpenCV's built-in detector does not find dot-styled codes at all, though it reads this encoder's output when drawn as plain squares. These are simulations: **test a printed proof on real iPhones and Android phones before a print run.**
 
-The same benchmark on 29 logo files from 28 well-known brands gave 359 of 377 with ZXing: 17 misses under heavy blur and one under soft focus. Those logos are trademarks of their owners, so neither the files nor the codes are in this repo.
+The same benchmark on 29 logo files from 27 well-known brands gave 359 of 377 with ZXing: 17 misses under heavy blur and one under soft focus. Those logos are trademarks of their owners, so neither the files nor the codes are in this repo.
 
 ## Getting the best result
 
