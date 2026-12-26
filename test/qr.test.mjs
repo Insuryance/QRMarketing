@@ -2,19 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import jpeg from 'jpeg-js';
+import * as ZXing from '@zxing/library';
 import { encode, minVersion, layout, MAX_VERSION } from '../src/qr.js';
 import { plan, normaliseLink } from '../src/index.js';
-import { decode, generate, readImage } from '../bin/qrlogo.mjs';
+import { generate, readImage } from '../bin/qrlogo.mjs';
 
-// The JavaScript ZXing port misses a few clean codes at particular pixel scales
-// (the C++ build reads them all), so read at several, as a moving phone does.
-const scan = (q) => [6, 3, 4, 5, 7].reduce((hit, s) => hit || paint(q, s), null);
-const paint = (q, s) => {
-  const W = (q.size + 8) * s, d = new Uint8ClampedArray(W * W * 4).fill(255);
-  for (let y = 0; y < q.size * s; y++)
-    for (let x = 0; x < q.size * s; x++)
-      if (q.dark[Math.floor(y / s) * q.size + Math.floor(x / s)]) d.fill(0, ((y + 4 * s) * W + x + 4 * s) * 4, ((y + 4 * s) * W + x + 4 * s) * 4 + 3);
-  return decode(d, W, W);
+// Read the module grid directly: this tests the encoding, not picture detection.
+const Z = ZXing.QRCodeReader ? ZXing : ZXing.default;
+const scan = (q) => {
+  const bits = new Z.BitMatrix(q.size);
+  q.dark.forEach((d, i) => { if (d) bits.set(i % q.size, Math.floor(i / q.size)); });
+  return new Z.QRCodeReader().getDecoder().decodeBitMatrix(bits, null).getText();
 };
 
 test('steered and plain codes decode to the exact link at every version and level', () => {
