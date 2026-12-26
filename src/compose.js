@@ -111,15 +111,20 @@ function planInside(image, text, detail, pick) {
       return { deg, b, w: mw, h: mh, ink: inked(resample(r, b.x, b.y, b.w, b.h, mw, mh)) };
     });
     // Encode for real at each spot, then rank by what actually ends up outside the ink.
-    const found = searchSpots(masks, link, insideVersions(link, detail), 14).map((c) => {
+    const found = searchSpots(masks, link, insideVersions(link, detail), 26).map((c) => {
       const N = c.version * 4 + 17, K = 10, S = (c.mod * N) / k, r = turn(c.deg), b = c.mask.b;
       const ink = inked(resample(r, b.x + c.x / k, b.y + c.y / k, S, S, N * K, N * K));
       c.code = fit(link, c.version, (x, y) => coverage(ink, N * K, K, x, y));
-      c.rank = c.value - c.code.stray.size * 0.09;
+      // Pale ink against white is hard for many phones, so darker parts of the logo come first.
+      const area = resample(r, b.x + c.x / k, b.y + c.y / k, S, S, N, N);
+      let tone = 0, n = 0;
+      for (let i = 0; i < N * N; i++) if (c.code.inside[i] && area[i * 4 + 3] > 0.5) { tone += gray(area[i * 4], area[i * 4 + 1], area[i * 4 + 2]) / area[i * 4 + 3]; n++; }
+      c.tone = tone / (n || 1);
+      c.rank = c.value - c.code.stray.size * 0.09 - Math.max(0, c.tone - 70) / 90;
       return c;
     });
     found.sort((p, q) => q.rank - p.rank);
-    list = { key, found: found.slice(0, 6) };
+    list = { key, found: found.slice(0, 10) };
     spots.set(image, list);
   }
   const c = list.found[pick];
@@ -164,14 +169,14 @@ function planInside(image, text, detail, pick) {
     return gray(...rgb) > 118 ? toGray(rgb, 112) : rgb;
   };
   return { mode: 'inside', kind: 'strokes', text: link.text, link: text, logo: { art, shape: 'inside' }, frame, extent: { w: box.w, h: box.h },
-    pal: { dark: inkOf(0, 0, 7), light: [255, 255, 255] }, qr: code.qr, code, N, mod, ox, oy, cells, inkOf,
+    pal: { dark: inkOf(0, 0, 7), light: [255, 255, 255] }, qr: code.qr, code, spot: c, N, mod, ox, oy, cells, inkOf,
     choices: list.found.length, agreement: 1 - code.stray.size / (N * N) };
 }
 
 function drawInside(p, strength) {
   const { qr, code, N, cells, inkOf } = p, items = [];
   const nearFinder = (x, y) => [[0, 0], [N - 7, 0], [0, N - 7]].some(([a, b]) => x >= a - 1 && x <= a + 7 && y >= b - 1 && y <= b + 7);
-  const r = 0.33 + 0.12 * strength, white = [255, 255, 255];
+  const r = 0.38 + 0.08 * strength, half = 0.46 + 0.06 * strength, white = [255, 255, 255];
   // Draw the small alignment mark crisply when all of it sits on ink.
   const a = N - 9;
   let marked = true;
@@ -182,12 +187,15 @@ function drawInside(p, strength) {
     if (nearFinder(x, y) || inMark(x, y)) continue;
     if (!inQR) {
       // The rest of the ink carries the same texture so the logo reads as one piece.
-      if (c.lo > 0.97 && hash(x + 91, y - 37) < 0.4) items.push({ t: 'dot', x: x + 0.5, y: y + 0.5, r, fill: white });
+      // A plain margin next to the code helps cameras find it.
+      const gap = Math.max(-x, x - N + 1, -y, y - N + 1);
+      if (gap > 1 && c.lo > 0.97 && hash(x + 91, y - 37) < 0.4) items.push({ t: 'dot', x: x + 0.5, y: y + 0.5, r: 0.33, fill: white });
       continue;
     }
     const i = y * N + x;
     if (code.inside[i]) {
-      if (!qr.dark[i]) items.push({ t: 'dot', x: x + 0.5, y: y + 0.5, r, fill: white });
+      // Full cells, not dots: a camera blurs small dots into the ink around them.
+      if (!qr.dark[i]) items.push({ t: 'box', x: x + 0.5 - half, y: y + 0.5 - half, s: half * 2, r: 0.3, fill: white });
       else if (c.y0 > 150) items.push({ t: 'dot', x: x + 0.5, y: y + 0.5, r: r + 0.05, fill: toGray(c.rgb, 135 - 30 * strength) });
     }
   }

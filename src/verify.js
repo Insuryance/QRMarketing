@@ -39,6 +39,13 @@ export const CHECKS = [
   { id: 'dim', label: 'Dim light', size: 480, dim: true },
 ];
 
+/** A phone pointed at the whole logo, which fills part of the frame. No help for small codes. */
+export const PHONE = [
+  { id: 'near', label: 'Phone close', size: 1150, blur: 0.0010, tilt: 4 },
+  { id: 'mid', label: 'Phone at arm\u2019s length', size: 800, blur: 0.0013, tilt: -7 },
+  { id: 'far', label: 'Phone further back', size: 560, blur: 0.0016, tilt: 9 },
+];
+
 /** Put the artwork on a page and degrade it. Returns opaque RGBA. */
 export function scene(img, { size, blur = 0, tilt = 0, dim = false }, page = 255) {
   const k = size / Math.max(img.width, img.height);

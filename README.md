@@ -36,19 +36,21 @@ node bin/qrlogo.mjs logo.png yourcompany.com/offer -o out.svg --shape circle --d
 2. **Spare capacity.** `src/qr.js` uses the part of a QR that readers skip. Everything after the link is padding, so those bits are free to choose. Gaussian elimination over the Reed-Solomon code picks values that put dark and light modules where we want them, without spending error correction.
 3. **Badges.** The code fills the shape. It may tilt 45 degrees or turn so its corner markers miss lettering. Dots are drawn only where the code disagrees with the artwork.
 4. **Strokes.** `src/inside.js` searches eight orientations, many sizes and every position for a spot where the three corner markers, and the edge that spells the link, land on solid ink. Spare capacity then blanks every module outside the ink. Host names are sent in capitals, which scanners treat the same, because that packs tighter. Error correction absorbs a few leftovers, up to about a third of what it can repair.
-5. **Checks.** `src/verify.js` scans the result straight on, small, out of focus, tilted and in dim light with two readers (ZXing's JavaScript and C++ versions). Several spots are tried and the best reader score wins.
+5. **Checks.** `src/verify.js` scans the result straight on, small, out of focus, tilted and in dim light with two readers (ZXing's JavaScript and C++ versions). For lettering, each promising spot is also photographed as part of the whole logo, and the spot read most often wins. Darker ink is preferred, and light cells are drawn full size because cameras blur small dots away.
 
 ## Tested
 
 `npm test` covers the encoder, the sample logos and the rule that a wordmark's code stays inside its letters. `python3 test/scan_bench.py samples/out samples/links.json` scans the samples under 13 simulated conditions, all at the same dot size:
 
-| Decoder | Six samples | 32 files of well-known brands |
-|---|---|---|
-| ZXing (C++) | 72 / 78 | 376 / 416 |
-| ZBar | 57 / 78 | 223 / 416 |
-| OpenCV | 0 / 78 | 1 / 416 |
+`test/phone_bench.py` is the stricter one. It photographs the *whole logo* at a fixed width, so a small code gets no help, and it can use WeChat's phone scanner as well as ZXing and ZBar. Reads out of 36 (12 shots, 3 scanners):
 
-The app tunes itself with ZXing, so ZBar is the independent figure, and it is clearly weaker on these codes. Nearly all ZXing misses are heavy blur, or a lettering code placed on a dark page. The encoder's plain output matches the Python `qrcode` library bit for bit. Brand logos are trademarks of their owners, so they are not in this repo.
+| | Reads |
+|---|---|
+| Ordinary QR code | 36 |
+| Solid samples (shield, circles, heart, square) | 33 to 36 |
+| Wordmark sample, code inside the letters | 9 |
+
+A real camera failed on early lettering codes, which this benchmark reproduces. Solid shapes behave almost like an ordinary QR. Bold lettering is usable when large and seen close. Thin lettering is not dependable; put it on a solid banner or badge instead. The encoder's plain output matches the Python `qrcode` library bit for bit. Brand logos are trademarks of their owners, so they are not in this repo.
 
 These are simulations: **test a printed proof on real iPhones and Android phones before a print run.**
 

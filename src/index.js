@@ -1,5 +1,5 @@
 import { closeUp, plan, analyse, draw, raster, toSVG, normaliseLink } from './compose.js';
-import { check, CHECKS, makeDecoder, makeWasmDecoder } from './verify.js';
+import { check, CHECKS, PHONE, makeDecoder, makeWasmDecoder } from './verify.js';
 export { plan, analyse, draw, raster, toSVG, normaliseLink, check, CHECKS, makeDecoder, makeWasmDecoder };
 
 // Starts above zero on purpose: a print run needs headroom beyond the bare minimum.
@@ -37,14 +37,19 @@ export async function autoPlan(image, link, opts, readers) {
   const first = plan(image, link, opts);
   let best = null;
   if (first.mode === 'inside') {
-    // Position decides more than strength, so compare positions first.
+    // Position decides more than anything, so photograph the whole logo with the code at each
+    // spot. Every dot outside the ink costs a little, to keep the logo clean.
+    let top = null;
     for (let pick = 0; pick < first.choices; pick++) {
-      const r = await trial(pick ? plan(image, link, { ...opts, pick }) : first, 0.6, readers);
-      if (!best || r.reads > best.reads) best = r;
-      if (r.reads === r.full) break;
+      const p = pick ? plan(image, link, { ...opts, pick }) : first;
+      const shots = await check(raster(p, draw(p, 0.5), 1200), p.text, readers, PHONE);
+      const score = shots.reduce((n, c) => n + c.reads, 0) + p.spot.rank * 2.5;
+      if (!top || score > top.score) top = { p, score };
     }
-    const other = await trial(best.plan, best.reads === best.full ? 0.3 : 1, readers);
-    return other.reads > best.reads || (other.reads === best.reads && other.strength < best.strength) ? other : best;
+    const light = await trial(top.p, 0.5, readers);
+    if (light.reads === light.full) return light;
+    const strong = await trial(top.p, 1, readers);
+    return strong.reads > light.reads ? strong : light;
   }
   for (let detail = opts.detail ?? 6; detail >= 4; detail--) {
     const p = best ? plan(image, link, { ...opts, detail }) : first;

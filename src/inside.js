@@ -83,7 +83,7 @@ export function searchSpots(masks, { text, head }, { from, to }, keep = 6) {
   const out = [];
   for (let c of pool) {
     if (out.length >= keep) break;
-    if (out.some((o) => o.version === c.version && o.deg === c.deg && Math.hypot(o.x - c.x, o.y - c.y) < c.mod * 4)) continue;
+    if (out.some((o) => o.version === c.version && o.deg === c.deg && Math.hypot(o.x - c.x, o.y - c.y) < c.mod * 8)) continue;
     // Settle into the best nearby position.
     const score = scorer(c.mask, c.version), N = c.version * 4 + 17;
     for (let r = c.mod * 0.5; r > c.mod * 0.05; r /= 1.7)
