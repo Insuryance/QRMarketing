@@ -66,7 +66,7 @@ node bin/qrlogo.mjs logo.png yourcompany.com -o out.png --paper
 node bin/qrlogo.mjs logo.png yourcompany.com -o out.svg --shape circle --detail 8
 ```
 
-It prints whether each of the five scan checks passed. Of the examples, Google misses the strict dim-light check, because its yellow is close to white in brightness; the other four pass all five.
+It prints whether each of the five scan checks passed. Of the examples, Google misses the strict dim-light check; the other four pass all five.
 
 **Get the look of the examples.** Google, Meta, Amazon and Walmart are thin or open marks, so each was first placed on a rounded square in white or a brand colour, like an app icon. Do that in any design tool, let the logo take up about two thirds of the width, export a PNG, and use that as your logo. The code then has the entire tile to fill, and the logo stays clear. Domino's needed no tile.
 
