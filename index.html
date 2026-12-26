@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Logo QR maker</title>
-<meta name="claude:search" content="A tool that turns a logo into a scannable QR code while keeping the logo whole. Upload a logo, paste a link, and the code takes the logo's own outline and colours. Checks that the result scans and exports PNG or SVG. Also called an artistic, branded or logo-shaped QR code generator.">
+<meta name="claude:search" content="A tool that turns a logo into a scannable QR code while keeping the logo whole. Upload a logo, paste a link, and the code goes inside the letters or shape of the logo, in its own colours. Checks that the result scans and exports PNG or SVG. Also called an artistic, branded or logo-shaped QR code generator.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'%3E%3Crect width='9' height='9' rx='2.3' fill='%23fff'/%3E%3Crect x='1' y='1' width='7' height='7' rx='1.7' fill='%235b2a1a'/%3E%3Crect x='2' y='2' width='5' height='5' rx='1' fill='%23fff'/%3E%3Crect x='3' y='3' width='3' height='3' rx='.8' fill='%235b2a1a'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Sofia+Sans+Condensed:wght@800&display=swap">
 <style>
@@ -41,7 +41,7 @@ legend,.lab{font-weight:600;padding:0;margin:0 0 8px;display:block}
 .seg{display:flex;background:var(--field);border-radius:6px;padding:3px}
 .seg label{flex:1;position:relative;cursor:pointer}
 .seg input{position:absolute;inset:0;opacity:0;margin:0;width:100%;height:100%;cursor:pointer}
-.seg span{display:grid;place-items:center;height:42px;border-radius:4px;font-size:15px;text-align:center}
+.seg span{display:grid;place-items:center;height:42px;border-radius:4px;font-size:14.5px;text-align:center}
 .seg :checked+span{background:var(--ink);color:var(--bg);font-weight:600}
 .seg :focus-visible+span{outline:3px solid var(--ink);outline-offset:2px}
 .head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
@@ -68,13 +68,15 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--ink);cursor
     <label class="lab" for="link">Link it opens</label>
     <input id="link" type="text" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false" placeholder="yourcompany.com/offer">
   </div>
-  <fieldset><legend>Outline</legend>
+  <fieldset><legend>Where the code goes</legend>
     <div class="seg" id="shape">
       <label><input type="radio" name="shape" value="auto" id="sh-auto" checked><span>Auto</span></label>
-      <label><input type="radio" name="shape" value="outline" id="sh-outline"><span>Logo</span></label>
+      <label><input type="radio" name="shape" value="inside" id="sh-inside"><span>Inside</span></label>
+      <label><input type="radio" name="shape" value="outline" id="sh-outline"><span>Outline</span></label>
       <label><input type="radio" name="shape" value="circle" id="sh-circle"><span>Circle</span></label>
       <label><input type="radio" name="shape" value="square" id="sh-square"><span>Square</span></label>
     </div>
+    <p class="note" id="kind" style="margin:8px 0 0" aria-live="polite"></p>
   </fieldset>
   <fieldset><legend>Dot size</legend>
     <div class="seg" id="detail">
@@ -97,6 +99,7 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--ink);cursor
 #out,#orig{position:absolute;inset:0;margin:auto;max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain;padding:14px;
 filter:drop-shadow(9px 0 0 #fff) drop-shadow(-9px 0 0 #fff) drop-shadow(0 9px 0 #fff) drop-shadow(0 -9px 0 #fff)}
 #orig{visibility:hidden}.peek #orig{visibility:visible}.peek #out{visibility:hidden}
+.sheet{background:#fff;border-radius:6px}.sheet canvas#out,.sheet canvas#orig{filter:none;padding:clamp(20px,5%,56px)}
 .busy #out{opacity:.55}
 .foot{display:flex;justify-content:space-between;align-items:flex-end;gap:16px 28px;flex-wrap:wrap}
 #verdict{font:800 clamp(24px,2.6vw,32px)/1.05 "Sofia Sans Condensed","Arial Narrow",sans-serif;margin:0 0 8px}
@@ -117,6 +120,7 @@ filter:drop-shadow(9px 0 0 #fff) drop-shadow(-9px 0 0 #fff) drop-shadow(0 9px 0 
 </section>
 </main>
 <script src="vendor/zxing.min.js"></script>
+<script src="vendor/zxing-wasm.js"></script>
 <script type="module" src="src/app.js"></script>
 </body>
 </html>

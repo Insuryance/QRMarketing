@@ -5,14 +5,29 @@ import { resample } from './logo.js';
 export function makeDecoder(Z) {
   const reader = new Z.QRCodeReader();
   const hints = new Map([[Z.DecodeHintType.TRY_HARDER, true]]);
-  return (d, w, h) => {
-    const g = new Uint8ClampedArray(w * h);
-    for (let i = 0; i < g.length; i++) g[i] = (d[i * 4] * 306 + d[i * 4 + 1] * 601 + d[i * 4 + 2] * 117) >> 10;
+  const read = (g, w, h) => {
     const src = new Z.RGBLuminanceSource(g, w, h);
     for (const B of [Z.HybridBinarizer, Z.GlobalHistogramBinarizer]) {
       try { return reader.decode(new Z.BinaryBitmap(new B(src)), hints).getText(); } catch { /* try the next one */ }
     }
     return null;
+  };
+  return (d, w, h) => {
+    const g = new Uint8ClampedArray(w * h);
+    for (let i = 0; i < g.length; i++) g[i] = (d[i * 4] * 306 + d[i * 4 + 1] * 601 + d[i * 4 + 2] * 117) >> 10;
+    const text = read(g, w, h);
+    if (text !== null) return text;
+    // This port only sweeps level lines, so give a diagonal code a second look, as phone scanners do.
+    const D = Math.ceil(Math.hypot(w, h) * 0.8), t = new Uint8ClampedArray(D * D).fill(255), q = Math.SQRT1_2;
+    for (let y = 0; y < D; y++)
+      for (let x = 0; x < D; x++) {
+        const dx = (x - D / 2) * q, dy = (y - D / 2) * q, u = dx + dy + w / 2, v = dy - dx + h / 2;
+        const x0 = Math.floor(u), y0 = Math.floor(v);
+        if (x0 < 0 || y0 < 0 || x0 >= w - 1 || y0 >= h - 1) continue;
+        const fx = u - x0, fy = v - y0, i = y0 * w + x0;
+        t[y * D + x] = (g[i] * (1 - fx) + g[i + 1] * fx) * (1 - fy) + (g[i + w] * (1 - fx) + g[i + w + 1] * fx) * fy;
+      }
+    return read(t, D, D);
   };
 }
 
@@ -73,9 +88,23 @@ function box(src, D, r, step, line) {
   return out;
 }
 
-export function check(img, text, decode, checks = CHECKS) {
-  return checks.map((c) => {
-    const s = scene(img, c);
-    return { id: c.id, label: c.label, ok: decode(s.data, s.width, s.height) === text };
-  });
+/**
+ * Run every check with every reader. `ok` means at least one read the exact link;
+ * `reads` counts how many did, which is what the tuning maximises.
+ */
+export async function check(img, text, readers, checks = CHECKS, zoom = 1) {
+  const out = [];
+  for (const c of checks) {
+    const s = scene(img, { ...c, size: Math.round(c.size * zoom), blur: (c.blur || 0) / zoom });
+    let reads = 0;
+    for (const read of readers) if ((await read(s.data, s.width, s.height)) === text) reads++;
+    out.push({ id: c.id, label: c.label, ok: reads > 0, reads });
+  }
+  return out;
 }
+
+/** Wrap zxing-wasm (the C++ engine) in the same shape as makeDecoder. */
+export const makeWasmDecoder = (readBarcodes) => async (d, w, h) => {
+  const r = await readBarcodes({ data: d, width: w, height: h, colorSpace: 'srgb' }, { formats: ['QRCode'], maxNumberOfSymbols: 1 });
+  return r[0]?.text ?? null;
+};

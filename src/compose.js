@@ -1,5 +1,6 @@
 // Lays the QR over the logo and draws it. All geometry is in module units.
-import { encode, minVersion, MAX_VERSION } from './qr.js';
+import { encode, compact, minVersion, MAX_VERSION } from './qr.js';
+import { searchSpots, fit, insideVersions } from './inside.js';
 import { prepare, placeSquare, palette, cut, bounds, rotate, resample, toGray, gray } from './logo.js';
 
 const css = ([r, g, b]) => '#' + [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
@@ -45,9 +46,179 @@ function orient(image, shape, N) {
   return { ...pick, spot };
 }
 
+/**
+ * First look at what the logo is, because that decides where the code can live.
+ *   badge   a solid shape (circle, shield, tile): the code fills it, artwork stays on top
+ *   strokes lettering or an open symbol: the code goes inside the ink itself
+ *   light   pale artwork with no ink to work with: needs a dark plate
+ */
+export function analyse(image) {
+  if (analysed.has(image)) return analysed.get(image);
+  const src = cut(image), box = bounds(src), { width: w, data: d } = src;
+  let solid = 0, ink = 0, tone = 0;
+  for (let y = box.y; y < box.y + box.h; y++)
+    for (let x = box.x; x < box.x + box.w; x++) {
+      const i = (y * w + x) * 4;
+      if (d[i + 3] < 128) continue;
+      solid++;
+      const g = gray(d[i], d[i + 1], d[i + 2]);
+      if (g < INK) { ink++; tone += g; }
+    }
+  const fits = orient(image, 'auto', 41);
+  const kind = fits.logo.shape === 'outline' ? 'badge' : ink > solid * 0.35 ? 'strokes' : 'light';
+  const out = { kind, src, box, ink: ink / (box.w * box.h), tone: tone / (ink || 1) };
+  analysed.set(image, out);
+  return out;
+}
+const analysed = new WeakMap(), spots = new WeakMap();
+const INK = 205; // lighter than this is paper, not ink
+
+/** Ink in one module, weighted so that its centre decides which side of the edge it is on. */
+function coverage(ink, w, K, x, y) {
+  let core = 0, all = 0;
+  for (let j = 0; j < K; j++)
+    for (let i = 0; i < K; i++) {
+      const a = ink[(y * K + j) * w + x * K + i];
+      all += a;
+      if (i > 2 && i < 7 && j > 2 && j < 7) core += a;
+    }
+  core /= 16; all /= K * K;
+  return core >= 0.5 ? 0.5 + all / 2 : core * 0.98;
+}
+
+function planInside(image, text, detail, pick) {
+  const { src, box } = analyse(image), { width: w, height: h } = src;
+  const D = Math.ceil(Math.hypot(w, h)), k = Math.min(1, 380 / Math.max(box.w, box.h));
+  const turns = new Map();
+  const turn = (deg) => {
+    if (!turns.has(deg)) turns.set(deg, rotate(src, deg, { w: D, h: D, ax: D / 2, ay: D / 2, bx: w / 2, by: h / 2 }));
+    return turns.get(deg);
+  };
+  const inked = (px) => {
+    const out = new Float32Array(px.length / 4);
+    for (let i = 0; i < out.length; i++) {
+      const a = px[i * 4 + 3];
+      out[i] = a > 0 && gray(px[i * 4] / a, px[i * 4 + 1] / a, px[i * 4 + 2] / a) < INK ? a : 0;
+    }
+    return out;
+  };
+  const link = compact(text);
+  const key = `${text}|${detail}`;
+  let list = spots.get(image);
+  if (!list || list.key !== key) {
+    const masks = [0, 90, 180, 270, 45, 135, 225, 315].map((deg) => {
+      const r = turn(deg), b = bounds(r), mw = Math.round(b.w * k), mh = Math.round(b.h * k);
+      return { deg, b, w: mw, h: mh, ink: inked(resample(r, b.x, b.y, b.w, b.h, mw, mh)) };
+    });
+    // Encode for real at each spot, then rank by what actually ends up outside the ink.
+    const found = searchSpots(masks, link, insideVersions(link, detail), 14).map((c) => {
+      const N = c.version * 4 + 17, K = 10, S = (c.mod * N) / k, r = turn(c.deg), b = c.mask.b;
+      const ink = inked(resample(r, b.x + c.x / k, b.y + c.y / k, S, S, N * K, N * K));
+      c.code = fit(link, c.version, (x, y) => coverage(ink, N * K, K, x, y));
+      c.rank = c.value - c.code.stray.size * 0.09;
+      return c;
+    });
+    found.sort((p, q) => q.rank - p.rank);
+    list = { key, found: found.slice(0, 6) };
+    spots.set(image, list);
+  }
+  const c = list.found[pick];
+  if (!c) return null;
+
+  const r = turn(c.deg), b = c.mask.b;
+  const art = { width: b.w, height: b.h, data: new Uint8ClampedArray(b.w * b.h * 4) };
+  for (let y = 0; y < b.h; y++)
+    art.data.set(r.data.subarray(((y + b.y) * D + b.x) * 4, ((y + b.y) * D + b.x + b.w) * 4), y * b.w * 4);
+  const mod = c.mod / k, ox = c.x / k, oy = c.y / k, N = c.version * 4 + 17;
+  const cols0 = -Math.ceil(ox / mod), rows0 = -Math.ceil(oy / mod);
+  const gw = Math.ceil((b.w - ox) / mod) - cols0, gh = Math.ceil((b.h - oy) / mod) - rows0;
+  const K = 10, px = resample(art, ox + cols0 * mod, oy + rows0 * mod, gw * mod, gh * mod, gw * K, gh * K);
+  const ink = inked(px);
+  const cells = [];
+  for (let cy = 0; cy < gh; cy++)
+    for (let cx = 0; cx < gw; cx++) {
+      let core = 0, all = 0, R = 0, G = 0, B = 0, lo = 1;
+      for (let j = 0; j < K; j++)
+        for (let i = 0; i < K; i++) {
+          const o = (cy * K + j) * gw * K + cx * K + i, a = ink[o];
+          all += a; lo = Math.min(lo, a);
+          if (i > 2 && i < 7 && j > 2 && j < 7) core += a;
+          if (a > 0) { R += px[o * 4]; G += px[o * 4 + 1]; B += px[o * 4 + 2]; }
+        }
+      const n = all || 1;
+      cells.push({ x: cx + cols0, y: cy + rows0, core: core / 16, all: all / (K * K), lo, rgb: [R / n, G / n, B / n], y0: gray(R / n, G / n, B / n) });
+    }
+  const at = (x, y) => {
+    const X = x - cols0, Y = y - rows0;
+    return X < 0 || Y < 0 || X >= gw || Y >= gh ? null : cells[Y * gw + X];
+  };
+  const code = c.code;
+  const frame = { deg: c.deg, w: box.w, h: box.h, ax: w / 2 - box.x, ay: h / 2 - box.y, bx: D / 2 - b.x, by: D / 2 - b.y };
+  const inkOf = (x, y, s) => {
+    let R = 0, G = 0, B = 0, n = 1e-6;
+    for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) {
+      const q = at(x + i, y + j);
+      if (q) { R += q.rgb[0] * q.all; G += q.rgb[1] * q.all; B += q.rgb[2] * q.all; n += q.all; }
+    }
+    const rgb = [R / n, G / n, B / n];
+    return gray(...rgb) > 118 ? toGray(rgb, 112) : rgb;
+  };
+  return { mode: 'inside', kind: 'strokes', text: link.text, link: text, logo: { art, shape: 'inside' }, frame, extent: { w: box.w, h: box.h },
+    pal: { dark: inkOf(0, 0, 7), light: [255, 255, 255] }, qr: code.qr, code, N, mod, ox, oy, cells, inkOf,
+    choices: list.found.length, agreement: 1 - code.stray.size / (N * N) };
+}
+
+function drawInside(p, strength) {
+  const { qr, code, N, cells, inkOf } = p, items = [];
+  const nearFinder = (x, y) => [[0, 0], [N - 7, 0], [0, N - 7]].some(([a, b]) => x >= a - 1 && x <= a + 7 && y >= b - 1 && y <= b + 7);
+  const r = 0.33 + 0.12 * strength, white = [255, 255, 255];
+  // Draw the small alignment mark crisply when all of it sits on ink.
+  const a = N - 9;
+  let marked = true;
+  for (let y = a; y < a + 5; y++) for (let x = a; x < a + 5; x++) if (!code.inside[y * N + x]) marked = false;
+  const inMark = (x, y) => marked && x >= a && x < a + 5 && y >= a && y < a + 5;
+  for (const c of cells) {
+    const { x, y } = c, inQR = x >= 0 && y >= 0 && x < N && y < N;
+    if (nearFinder(x, y) || inMark(x, y)) continue;
+    if (!inQR) {
+      // The rest of the ink carries the same texture so the logo reads as one piece.
+      if (c.lo > 0.97 && hash(x + 91, y - 37) < 0.4) items.push({ t: 'dot', x: x + 0.5, y: y + 0.5, r, fill: white });
+      continue;
+    }
+    const i = y * N + x;
+    if (code.inside[i]) {
+      if (!qr.dark[i]) items.push({ t: 'dot', x: x + 0.5, y: y + 0.5, r, fill: white });
+      else if (c.y0 > 150) items.push({ t: 'dot', x: x + 0.5, y: y + 0.5, r: r + 0.05, fill: toGray(c.rgb, 135 - 30 * strength) });
+    }
+  }
+  if (marked) {
+    const ink = inkOf(a, a, 5);
+    items.push({ t: 'box', x: a, y: a, s: 5, r: 1.2, fill: ink }, { t: 'box', x: a + 1, y: a + 1, s: 3, r: 0.7, fill: white },
+      { t: 'box', x: a + 2, y: a + 2, s: 1, r: 0.35, fill: ink });
+  }
+  for (const i of code.stray) {
+    const x = i % N, y = Math.floor(i / N);
+    if (!nearFinder(x, y)) items.push({ t: 'dot', x: x + 0.5, y: y + 0.5, r: 0.36, fill: p.pal.dark, free: true });
+  }
+  for (const [fx, fy] of [[0, 0], [N - 7, 0], [0, N - 7]]) {
+    const ink = inkOf(fx, fy, 7);
+    items.push({ t: 'box', x: fx - 1, y: fy - 1, s: 9, r: 2, fill: white });
+    items.push({ t: 'box', x: fx, y: fy, s: 7, r: 1.7, fill: ink, free: true });
+    items.push({ t: 'box', x: fx + 1, y: fy + 1, s: 5, r: 1, fill: white, free: true });
+    items.push({ t: 'box', x: fx + 2, y: fy + 2, s: 3, r: 0.8, fill: ink, free: true });
+  }
+  return items;
+}
+
 /** Work that does not depend on how strongly the QR is drawn. */
-export function plan(image, link, { shape = 'auto', level = 'M', detail = 6 } = {}) {
+export function plan(image, link, { shape = 'auto', level = 'M', detail = 6, pick = 0 } = {}) {
   const text = normaliseLink(link);
+  const { kind } = analyse(image);
+  if (shape === 'inside' || (shape === 'auto' && kind === 'strokes')) {
+    const p = planInside(image, text, detail, pick);
+    if (p) return p;
+    if (shape === 'inside') throw new Error('The strokes of this logo are too thin to hold a code. Try Auto, Circle or Square.');
+  }
   const version = minVersion(text, level, Math.min(MAX_VERSION, detail));
   const N = version * 4 + 17;
   const { logo, frame, spot } = orient(image, shape, N);
@@ -139,7 +310,7 @@ export function plan(image, link, { shape = 'auto', level = 'M', detail = 6 } = 
   let same = 0, total = 0;
   for (let i = 0; i < N * N; i++) if (!qr.kind[i]) { total++; if (qr.dark[i] === want[i]) same++; }
   const extent = frame ? { w: frame.w, h: frame.h } : { w: W, h: H };
-  return { text, logo, frame, extent, pal, qr, N, mod, ox, oy, cells, bounds: { cols0, rows0, cols1, rows1, gw, gh }, inkAt,
+  return { mode: 'badge', kind, text, link: text, logo, frame, extent, pal, qr, N, mod, ox, oy, cells, bounds: { cols0, rows0, cols1, rows1, gw, gh }, inkAt,
     agreement: same / total };
 }
 
@@ -148,6 +319,7 @@ export function plan(image, link, { shape = 'auto', level = 'M', detail = 6 } = 
  * Modules that already agree with the logo are left alone.
  */
 export function draw(p, strength) {
+  if (p.mode === 'inside') return drawInside(p, strength);
   const { qr, N, pal, cells } = p;
   const items = [];
   const dMax = pal.split - (22 + 34 * strength);
@@ -215,8 +387,13 @@ function flat(p, items, k) {
   const w = Math.round(W * k), h = Math.round(H * k);
   const base = resample(p.logo.art, 0, 0, W, H, w, h);
   const m = p.mod * k, ox = p.ox * k, oy = p.oy * k;
-  const over = (i, fill, a) => {
+  const over = (i, fill, a, free) => {
     const q = i * 4;
+    if (free) {
+      for (let c = 0; c < 3; c++) base[q + c] = fill[c] * a + base[q + c] * (1 - a);
+      base[q + 3] = a + base[q + 3] * (1 - a);
+      return;
+    }
     // Marks are clipped by the logo outline.
     const A = a * base[q + 3];
     for (let c = 0; c < 3; c++) base[q + c] = fill[c] * A + base[q + c] * (1 - a);
@@ -236,7 +413,7 @@ function flat(p, items, k) {
           dist = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - rr;
         }
         const a = 0.5 - dist;
-        if (a > 0) over(y * w + x, it.fill, Math.min(1, a));
+        if (a > 0) over(y * w + x, it.fill, Math.min(1, a), it.free);
       }
   }
   const out = new Uint8ClampedArray(w * h * 4);
@@ -247,6 +424,22 @@ function flat(p, items, k) {
     out[i * 4 + 3] = a * 255;
   }
   return { width: w, height: h, data: out };
+}
+
+/** The part of a finished picture around the code itself, as a phone held close would see it. */
+export function closeUp(p, img) {
+  const k = img.width / p.extent.w, f = p.frame, half = (p.N * p.mod) / 2;
+  let x = p.ox + half, y = p.oy + half;
+  if (f) {
+    const t = (f.deg * Math.PI) / 180, u = x - f.bx, v = y - f.by;
+    x = Math.cos(t) * u + Math.sin(t) * v + f.ax; y = -Math.sin(t) * u + Math.cos(t) * v + f.ay;
+  }
+  const r = half * (f && f.deg % 90 ? 1.9 : 1.45) * k;
+  const x0 = Math.max(0, Math.round(x * k - r)), y0 = Math.max(0, Math.round(y * k - r));
+  const w = Math.min(img.width, Math.round(x * k + r)) - x0, h = Math.min(img.height, Math.round(y * k + r)) - y0;
+  const data = new Uint8ClampedArray(w * h * 4);
+  for (let j = 0; j < h; j++) data.set(img.data.subarray(((j + y0) * img.width + x0) * 4, ((j + y0) * img.width + x0 + w) * 4), j * w * 4);
+  return { width: w, height: h, data };
 }
 
 /** Vector marks over the logo artwork. `href` is the prepared artwork as a data URL. */

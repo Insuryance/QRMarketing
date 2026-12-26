@@ -168,6 +168,37 @@ function zigzag(size, kind) {
 
 const countBits = (v) => (v <= 9 ? 8 : 16);
 
+const ALNUM = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
+/**
+ * Host names ignore case, so https://acme.com/x can travel as HTTPS://ACME.COM/x. The capital
+ * part packs into 5.5 bits a character instead of 8, leaving more of the code free.
+ */
+export function compact(link) {
+  const m = /^(https?:\/\/[a-z0-9.:-]+)(.*)$/i.exec(link);
+  return m ? { text: m[1].toUpperCase() + m[2], head: m[1].length } : { text: link, head: 0 };
+}
+
+/** Bits that spell the link. The first `head` characters use the compact capital alphabet. */
+export function linkBits(text, version, head = 0) {
+  const out = [];
+  const push = (val, n) => { for (let i = n - 1; i >= 0; i--) out.push((val >>> i) & 1); };
+  if (head) {
+    push(2, 4);
+    push(head, version <= 9 ? 9 : 11);
+    for (let i = 0; i < head; i += 2) {
+      const a = ALNUM.indexOf(text[i]);
+      if (i + 1 < head) push(a * 45 + ALNUM.indexOf(text[i + 1]), 11); else push(a, 6);
+    }
+  }
+  const bytes = new TextEncoder().encode(text.slice(head));
+  if (bytes.length || !head) {
+    push(4, 4);
+    push(bytes.length, countBits(version));
+    for (const b of bytes) push(b, 8);
+  }
+  return out;
+}
+
 export function minVersion(text, level, from = 1) {
   const need = new TextEncoder().encode(text).length * 8;
   for (let v = from; v <= MAX_VERSION; v++)
@@ -182,15 +213,10 @@ export function minVersion(text, level, from = 1) {
  *   weight[i] how much module i matters to the logo
  * Omit `want` for a standard QR code.
  */
-export function encode(text, { version, level = 'M', want = null, weight = null, mask: forced = null }) {
-  const bytes = new TextEncoder().encode(text);
+export function encode(text, { version, level = 'M', want = null, weight = null, mask: forced = null, head = 0 }) {
   const L = layout(version, level);
   const capacity = L.data * 8;
-  const fixed = [];
-  const push = (val, n) => { for (let i = n - 1; i >= 0; i--) fixed.push((val >>> i) & 1); };
-  push(4, 4);
-  push(bytes.length, countBits(version));
-  for (const b of bytes) push(b, 8);
+  const fixed = linkBits(text, version, head);
   if (fixed.length > capacity) throw new Error('Link does not fit this version.');
   for (let i = 0; i < 4 && fixed.length < capacity; i++) fixed.push(0);
   while (fixed.length % 8) fixed.push(0);
@@ -219,8 +245,9 @@ export function encode(text, { version, level = 'M', want = null, weight = null,
   const { size, kind } = sk;
   const path = zigzag(size, kind);
 
+  const blank = sk.dark.slice();
   const build = (mask) => {
-    const out = sk.dark.slice();
+    const out = blank.slice();
     const flip = (m) => (MASKS[mask](m % size, Math.floor(m / size)) ? 1 : 0);
     // remainder bits (no codeword behind them) are zero before masking
     for (let i = L.total * 8; i < path.length; i++) out[path[i]] = flip(path[i]);
@@ -262,6 +289,11 @@ export function encode(text, { version, level = 'M', want = null, weight = null,
         if (want && out[mod] === want[mod]) score += weight[mod];
       }
     }
+    if (want) {
+      sk.dark.set(out);
+      sk.format(level, mask);
+      for (let i = 0; i < out.length; i++) if (kind[i] === 4 && sk.dark[i] === want[i]) score += weight[i];
+    }
     return { dark: out, mask, score: want ? score : -penalty(out, size), steered };
   };
 
@@ -274,7 +306,12 @@ export function encode(text, { version, level = 'M', want = null, weight = null,
   // Format bits depend on the chosen mask.
   sk.dark.set(best.dark);
   sk.format(level, best.mask);
-  return { size, version, level, mask: best.mask, dark: sk.dark, kind, steered: best.steered };
+  // Which codeword each data module belongs to: block * 4096 + index (-1 = none).
+  const codeword = new Int32Array(size * size).fill(-1);
+  blocks.forEach((b, bi) => b.pos.forEach((pos, ci) => {
+    for (let t = 0; t < 8; t++) codeword[path[pos * 8 + t]] = bi * 4096 + ci;
+  }));
+  return { codeword, ecc: L.ecc, size, version, level, mask: best.mask, dark: sk.dark, kind, steered: best.steered };
 }
 
 const rowCache = new Map();

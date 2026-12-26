@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// qrlogo <logo.png|jpg> <link> [-o out.png] [--shape auto|outline|circle|square] [--level L|M|Q|H] [--detail 6] [--strength 0..1] [--size 1600]
+// qrlogo <logo.png|jpg> <link> [-o out.png] [--shape auto|inside|outline|circle|square] [--level L|M|Q|H] [--detail 6] [--strength 0..1] [--size 1600]
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -7,22 +7,27 @@ import { pathToFileURL } from 'node:url';
 import { PNG } from 'pngjs';
 import jpeg from 'jpeg-js';
 import * as ZXing from '@zxing/library';
-import { plan, draw, raster, toSVG, autoPlan, check, makeDecoder } from '../src/index.js';
+import { readBarcodes, prepareZXingModule } from 'zxing-wasm/reader';
+import { createRequire } from 'node:module';
+import { plan, draw, raster, toSVG, autoPlan, runChecks, makeDecoder, makeWasmDecoder } from '../src/index.js';
 
 export const decode = makeDecoder(ZXing.QRCodeReader ? ZXing : ZXing.default);
+const wasm = fs.readFileSync(createRequire(import.meta.url).resolve('zxing-wasm/reader/zxing_reader.wasm'));
+prepareZXingModule({ overrides: { wasmBinary: wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength) } });
+export const readers = [makeWasmDecoder(readBarcodes), decode];
 export const readImage = (f) => {
   const buf = fs.readFileSync(f);
   return buf[0] === 0xff ? jpeg.decode(buf, { useTArray: true }) : PNG.sync.read(buf);
 };
 export const png = (img) => PNG.sync.write(Object.assign(new PNG({ width: img.width, height: img.height }), { data: Buffer.from(img.data.buffer) }));
 
-export function generate(file, link, { strength, size = 1600, ...opts } = {}) {
+export async function generate(file, link, { strength, size = 1600, ...opts } = {}) {
   const image = readImage(file);
   let picked;
-  if (strength === undefined) picked = autoPlan(image, link, opts, decode);
+  if (strength === undefined) picked = await autoPlan(image, link, opts, readers);
   else {
     const p = plan(image, link, opts);
-    picked = { plan: p, strength, checks: check(raster(p, draw(p, strength), 800), p.text, decode) };
+    picked = { plan: p, strength, checks: await runChecks(p, draw(p, strength), readers) };
   }
   const p = picked.plan;
   const items = draw(p, picked.strength);
@@ -34,15 +39,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process
   const { values: v, positionals: a } = parseArgs({ allowPositionals: true, options: {
     out: { type: 'string', short: 'o' }, shape: { type: 'string' }, level: { type: 'string' },
     detail: { type: 'string' }, strength: { type: 'string' }, size: { type: 'string' } } });
-  if (a.length < 2) { console.error('usage: qrlogo <logo.png|jpg> <link> [-o out.png|out.svg] [--shape auto|outline|circle|square] [--level L|M|Q|H] [--detail 6-20] [--strength 0-1] [--size 1600]'); process.exit(2); }
+  if (a.length < 2) { console.error('usage: qrlogo <logo.png|jpg> <link> [-o out.png|out.svg] [--shape auto|inside|outline|circle|square] [--level L|M|Q|H] [--detail 6-20] [--strength 0-1] [--size 1600]'); process.exit(2); }
   const opts = {};
   if (v.shape) opts.shape = v.shape;
   if (v.level) opts.level = v.level.toUpperCase();
   for (const k of ['detail', 'strength', 'size']) if (v[k] !== undefined) opts[k] = Number(v[k]);
-  const r = generate(a[0], a[1], opts);
+  const r = await generate(a[0], a[1], opts);
   const out = v.out || path.basename(a[0]).replace(/\.\w+$/, '') + '-qr.png';
   fs.writeFileSync(out, out.endsWith('.svg') ? r.svg() : png(r.image));
-  console.log(`${out}  opens ${r.plan.text}  shape ${r.plan.logo.shape}  version ${r.plan.qr.version}-${r.plan.qr.level}  strength ${r.strength}`);
+  console.log(`${out}  opens ${r.plan.link}  code ${r.plan.mode === 'inside' ? 'inside the ink' : 'fills the shape'}  shape ${r.plan.logo.shape}  version ${r.plan.qr.version}-${r.plan.qr.level}  strength ${r.strength}`);
   for (const c of r.checks) console.log(`  ${c.ok ? 'pass' : 'FAIL'}  ${c.label}`);
   if (r.checks.some((c) => !c.ok)) process.exitCode = 1;
 }

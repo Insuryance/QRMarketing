@@ -4,7 +4,7 @@ Turn a logo into a QR code. The logo stays whole, the code takes the logo's outl
 
 ![Sample logos, each one a working QR code](samples/overview.png)
 
-The usual "logo QR" is a square code with a small logo pasted over the middle. Here the logo *is* the code: a round logo gives a round code, a shield gives a shield, a heart gives a heart.
+The usual "logo QR" is a square code with a small logo pasted over the middle. Here the logo *is* the code. A solid logo (circle, shield, heart) is filled by it. Lettering and open symbols carry it **inside their own strokes**, with nothing around them.
 
 ## Run it
 
@@ -24,7 +24,7 @@ node bin/qrlogo.mjs logo.png yourcompany.com/offer -o out.svg --shape circle --d
 
 | Option | Values | Default |
 |---|---|---|
-| `--shape` | `auto`, `outline`, `circle`, `square` | `auto` |
+| `--shape` | `auto`, `inside` (in the ink), `outline` (fill the shape), `circle`, `square` | `auto` |
 | `--detail` | QR version, 4 to 20. Higher means finer dots | `6` |
 | `--level` | Error correction `L`, `M`, `Q`, `H`. Higher survives more damage, but follows the logo less | `M` |
 | `--strength` | 0 (clearest logo) to 1 (easiest scan) | chosen by scan checks |
@@ -32,31 +32,33 @@ node bin/qrlogo.mjs logo.png yourcompany.com/offer -o out.svg --shape circle --d
 
 ## How it works
 
-1. **Outline.** `src/logo.js` finds the logo's silhouette (from transparency, or by removing a white page) and the largest square that fits inside it. The QR sits there; matching dots fill the rest of the shape. Logos too thin to hold a code, such as wordmarks, go on a plate instead.
-2. **A code that follows the logo.** `src/qr.js` uses the QR's own spare capacity. Everything after the link is padding that readers skip, so those bits are free to choose. Gaussian elimination over the Reed-Solomon code picks values that make modules land dark where the logo is dark and light where it is light. About 74% of modules agree with the logo this way, against 50% by chance, **without spending any error correction**.
-3. **Dots only where needed.** `src/compose.js` leaves agreeing modules untouched and draws a small dot, in the logo's own colours, on the rest. Dots shrink over artwork and lettering. Dots take the colour of the nearest part of the logo. The code also shifts, shrinks, or turns (including 45 degrees for diamond shapes) inside the shape so its corner markers avoid lettering where they can.
-4. **It checks itself.** `src/verify.js` scans the result straight on, small, out of focus, tilted and in dim light, then uses the lightest treatment that passes. If none does, it steps down to larger dots.
+1. **Look at the logo.** `analyse()` in `src/compose.js` decides what it is. A *badge* has a solid outline with room for a code. *Strokes* are lettering or an open symbol. *Light* artwork has no ink to work with and goes on a dark plate.
+2. **Spare capacity.** `src/qr.js` uses the part of a QR that readers skip. Everything after the link is padding, so those bits are free to choose. Gaussian elimination over the Reed-Solomon code picks values that put dark and light modules where we want them, without spending error correction.
+3. **Badges.** The code fills the shape. It may tilt 45 degrees or turn so its corner markers miss lettering. Dots are drawn only where the code disagrees with the artwork.
+4. **Strokes.** `src/inside.js` searches eight orientations, many sizes and every position for a spot where the three corner markers, and the edge that spells the link, land on solid ink. Spare capacity then blanks every module outside the ink. Host names are sent in capitals, which scanners treat the same, because that packs tighter. Error correction absorbs a few leftovers, up to about a third of what it can repair.
+5. **Checks.** `src/verify.js` scans the result straight on, small, out of focus, tilted and in dim light with two readers (ZXing's JavaScript and C++ versions). Several spots are tried and the best reader score wins.
 
 ## Tested
 
-`npm test` covers the encoder and the sample logos. `python3 test/scan_bench.py samples/out` scans the samples under 13 simulated conditions with independent decoders. Results for the six samples (78 cases):
+`npm test` covers the encoder, the sample logos and the rule that a wordmark's code stays inside its letters. `python3 test/scan_bench.py samples/out samples/links.json` scans the samples under 13 simulated conditions, all at the same dot size:
 
-| Decoder | Styled samples |
-|---|---|
-| ZXing (C++) | 73 / 78 |
-| ZBar | 60 / 78 |
-| OpenCV | 0 / 78 |
+| Decoder | Six samples | 32 files of well-known brands |
+|---|---|---|
+| ZXing (C++) | 72 / 78 | 376 / 416 |
+| ZBar | 57 / 78 | 223 / 416 |
+| OpenCV | 0 / 78 | 1 / 416 |
 
-All five ZXing misses are heavy blur. ZBar also struggles with dim, grainy images, as it does with ordinary QR codes. The encoder's plain output matches the Python `qrcode` library bit for bit. OpenCV's built-in detector does not find dot-styled codes at all, though it reads this encoder's output when drawn as plain squares. These are simulations: **test a printed proof on real iPhones and Android phones before a print run.**
+The app tunes itself with ZXing, so ZBar is the independent figure, and it is clearly weaker on these codes. Nearly all ZXing misses are heavy blur, or a lettering code placed on a dark page. The encoder's plain output matches the Python `qrcode` library bit for bit. Brand logos are trademarks of their owners, so they are not in this repo.
 
-The same benchmark on 29 logo files from 27 well-known brands gave 360 of 377 with ZXing. Those logos are trademarks of their owners, so neither the files nor the codes are in this repo.
+These are simulations: **test a printed proof on real iPhones and Android phones before a print run.**
 
 ## Getting the best result
 
 - **Keep the link short.** Every character uses bits that could have followed the logo.
 - **Print a link you control** (`yourcompany.com/go`) that redirects. A printed code cannot be changed; a redirect can, and it lets you count scans.
 - Bold, high-contrast logos work best. Fine print inside a logo will pick up dots.
-- Leave a little clear space around the shape.
+- **Give lettering codes room.** The code sits in a small part of the word, so a wordmark needs to be larger than a badge: often 60 to 110 mm wide, against 25 to 40 mm. The app shows the minimum for each logo.
+- Put lettering codes on white or a light colour. They do not scan on dark backgrounds.
 
 ## Layout
 
@@ -65,6 +67,6 @@ index.html, src/app.js   the web app
 src/                     engine (no dependencies, runs in browser and Node)
 bin/                     command line, sample generator
 test/                    tests and scan benchmark
-vendor/                  ZXing reader used for the scan checks (Apache 2.0)
+vendor/                  ZXing readers used for the scan checks (Apache 2.0 and MIT)
 samples/                 invented logos and their codes
 ```

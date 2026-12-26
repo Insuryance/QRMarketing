@@ -1,0 +1,26 @@
+{
+ "heart": [
+  "https://example.com/heart",
+  64.7872340425532
+ ],
+ "leafmark": [
+  "https://example.com/leafmark",
+  43.728813559322035
+ ],
+ "orbit": [
+  "https://example.com/orbit",
+  61.72920065252855
+ ],
+ "roastery": [
+  "https://example.com/roastery",
+  61.52073732718895
+ ],
+ "shield": [
+  "https://example.com/shield",
+  64.93288590604027
+ ],
+ "wordmark": [
+  "HTTPS://EXAMPLE.COM/wordmark",
+  255.8291668232177
+ ]
+}

@@ -3,7 +3,8 @@
     pip install opencv-python-headless zxing-cpp pyzbar numpy
     python3 test/scan_bench.py samples/out [links.json]
 
-links.json maps file name to the expected link; the default is https://example.com/<name>.
+links.json maps file name to the expected link, or to [link, modules across the logo]. With the
+second form, images are scaled so every code is seen at the same dot size; the default is https://example.com/<name>.
 """
 import json, pathlib, sys
 import cv2, numpy as np, zxingcpp
@@ -12,7 +13,10 @@ try:
 except ImportError:
     pyzbar = None
 
+SCALE = {}
+
 def page(p, size, bg=255):
+    size = round(size * SCALE.get(p.stem, 1))
     im = cv2.imread(str(p), cv2.IMREAD_UNCHANGED)
     if im.ndim == 2:
         im = cv2.cvtColor(im, cv2.COLOR_GRAY2BGR)
@@ -74,6 +78,9 @@ if __name__ == '__main__':
     files = sorted(pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else 'samples/out').glob('*.png'))
     print(f"{'':16}" + ''.join(f'{f.stem[:11]:>12}' for f in files) + '   (z zxing, b zbar, o opencv)')
     links = json.load(open(sys.argv[2])) if len(sys.argv) > 2 else {}
+    for k, v in links.items():
+        if isinstance(v, list):
+            links[k], SCALE[k] = v[0], max(1, v[1] / 62)
     hit = n = wrong = 0
     per = {}
     each = {}

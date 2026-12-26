@@ -1,8 +1,21 @@
-import { plan, draw, raster, toSVG, check, autoPlan, makeDecoder } from './index.js';
+import { draw, raster, toSVG, runChecks, autoPlan, makeDecoder, makeWasmDecoder } from './index.js';
 
 const $ = (id) => document.getElementById(id);
-const decode = makeDecoder(window.ZXing);
-const SAMPLES = ['roastery', 'shield', 'heart', 'orbit', 'leafmark', 'wordmark'];
+const readers = [makeDecoder(window.ZXing)];
+// The stronger C++ reader loads on the side; without it the page still works.
+const ready = (async () => {
+  try {
+    const wasmBinary = await (await fetch('vendor/zxing_reader.wasm')).arrayBuffer();
+    await window.ZXingWASM.prepareZXingModule({ overrides: { wasmBinary }, fireImmediately: true });
+    readers.unshift(makeWasmDecoder(window.ZXingWASM.readBarcodes));
+  } catch (e) { console.warn('Second reader unavailable', e); }
+})();
+const KIND = {
+  inside: 'Lettering or an open symbol. The code sits inside the ink, with nothing around it. Place it on white or a light colour.',
+  outline: 'A solid shape. The code fills it and the artwork stays on top.',
+  plate: 'Shown on a plate, with the code around the logo.',
+};
+const SAMPLES = ['wordmark', 'roastery', 'shield', 'heart', 'orbit', 'leafmark'];
 const KEY = 'logo-qr';
 let image = null, name = 'logo', current = null, items = null, manual = false, run = 0;
 
@@ -48,7 +61,7 @@ function report(checks) {
     li.append(`${c.label}${c.ok ? '' : ' (fails)'}`);
     return li;
   }));
-  say(ok === all ? '' : manual ? 'Move Balance towards easier scan, or press Reset to automatic.' : 'Try larger dots, a shorter link, or the Circle or Square outline.', ok !== all);
+  say(ok === all ? '' : manual ? 'Move Balance towards easier scan, or press Reset to automatic.' : 'Try larger dots, a shorter link, or Circle or Square.', ok !== all);
 }
 
 async function update() {
@@ -62,28 +75,33 @@ async function update() {
     const link = $('link').value, shape = choice('shape'), detail = Number(choice('detail'));
     const key = [link, shape, detail].join('|');
     let checks = null;
-    if (!manual) {
-      const best = autoPlan(image, link, { shape, detail }, decode);
+    const stale = !current || current.key !== key || current.image !== image;
+    if (!manual || stale) {
+      await ready;
+      const best = await autoPlan(image, link, { shape, detail }, readers);
+      if (id !== run) return;
       current = Object.assign(best.plan, { key, image });
-      $('strength').value = best.strength;
-      checks = best.checks;
-    } else if (!current || current.key !== key || current.image !== image)
-      current = Object.assign(plan(image, link, { shape, detail }), { key, image });
+      if (!manual) { $('strength').value = best.strength; checks = best.checks; }
+    }
     const p = current;
+    $('kind').textContent = KIND[p.mode === 'inside' ? 'inside' : p.logo.shape === 'outline' ? 'outline' : 'plate'];
     const s = Number($('strength').value);
     items = draw(p, s);
-    paint($('out'), raster(p, items, 1200));
-    paint($('orig'), raster(p, [], 1200));
+    const px = p.mode === 'inside' ? 2000 : 1200;
+    $('art').classList.toggle('sheet', p.mode === 'inside');
+    paint($('out'), raster(p, items, px));
+    paint($('orig'), raster(p, [], px));
     const st = document.documentElement.style;
     st.setProperty('--stage', `rgb(${p.pal.dark.join(' ')})`);
     $('auto').disabled = !manual;
     $('auto').textContent = manual ? 'Reset to automatic' : 'Chosen for you';
     await nextFrame();
     if (id !== run) return;
-    checks ||= check(raster(p, items, 800), p.text, decode);
+    checks ||= await runChecks(p, items, readers);
+    if (id !== run) return;
     report(checks);
     const across = Math.max(p.extent.w, p.extent.h) / p.mod;
-    $('size').textContent = `Print it at least ${Math.ceil((across * 0.4) / 5) * 5} mm across, and try it on real phones first. Opens ${p.text}`;
+    $('size').textContent = `Print it at least ${Math.ceil((across * 0.4) / 5) * 5} mm across, and try it on real phones first. Opens ${p.link}`;
     $('png').disabled = $('svg').disabled = !checks[0].ok;
     store.set({ link, shape, detail });
   } catch (e) {
@@ -91,6 +109,7 @@ async function update() {
     $('verdict').textContent = 'Nothing to scan yet';
     $('checks').replaceChildren();
     $('size').textContent = '';
+    $('kind').textContent = '';
     say(e.message, true);
   } finally {
     if (id === run) $('art').classList.remove('busy');
@@ -152,7 +171,7 @@ async function save(blob, filename) {
   }
 }
 const canvasOf = (img) => { const c = document.createElement('canvas'); paint(c, img); return c; };
-$('png').addEventListener('click', () => canvasOf(raster(current, items, 2400)).toBlob((b) => save(b, `${name}-qr.png`), 'image/png'));
+$('png').addEventListener('click', () => canvasOf(raster(current, items, current.mode === 'inside' ? 4000 : 2400)).toBlob((b) => save(b, `${name}-qr.png`), 'image/png'));
 $('svg').addEventListener('click', () => save(new Blob([toSVG(current, items, canvasOf(current.logo.art).toDataURL())], { type: 'image/svg+xml' }), `${name}-qr.svg`));
 
 const old = store.get();

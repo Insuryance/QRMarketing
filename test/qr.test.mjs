@@ -48,9 +48,9 @@ test('links are cleaned up or refused', () => {
   for (const bad of ['', 'hello', 'two words']) assert.throws(() => normaliseLink(bad));
 });
 
-test('every sample logo passes every scan check', () => {
+test('every sample logo passes every scan check', async () => {
   for (const f of fs.readdirSync('samples/logos')) {
-    const r = generate(`samples/logos/${f}`, 'example.com/menu', { size: 400 });
+    const r = await generate(`samples/logos/${f}`, 'example.com/menu', { size: 400 });
     assert.deepEqual(r.checks.filter((c) => !c.ok), [], f);
   }
 });
@@ -66,4 +66,20 @@ test('a round logo saved as a white-background JPEG keeps its round outline', ()
   const p = plan(jpeg.decode(jpeg.encode({ width: S, height: S, data: d }, 85).data, { useTArray: true }), 'example.com');
   assert.equal(p.logo.shape, 'outline');
   assert.equal(p.logo.art.data[3], 0, 'corner stays transparent');
+});
+
+test('a wordmark carries the code inside its letters, with almost nothing outside', async () => {
+  const r = await generate('samples/logos/wordmark.png', 'example.com/menu', { size: 900 });
+  assert.equal(r.plan.mode, 'inside');
+  assert.ok(r.plan.code.stray.size <= 6, `${r.plan.code.stray.size} dots outside`);
+  assert.equal(r.checks.filter((c) => c.ok).length, r.checks.length);
+  const { cut, bounds, resample } = await import('../src/logo.js');
+  const { extent } = r.plan, src = readImage('samples/logos/wordmark.png');
+  let added = 0, ink = 0;
+  const b = bounds(cut(src)), was = resample(src, b.x, b.y, b.w, b.h, r.image.width, r.image.height);
+  assert.equal(extent.w, b.w);
+  for (let i = 0; i < r.image.width * r.image.height; i++) {
+    if (was[i * 4 + 3] > 0.5) ink++; else if (was[i * 4 + 3] < 0.05 && r.image.data[i * 4 + 3] > 128) added++;
+  }
+  assert.ok(added / ink < 0.02, `${((added / ink) * 100).toFixed(1)}% extra ink`);
 });
