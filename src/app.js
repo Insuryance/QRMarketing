@@ -1,4 +1,4 @@
-import { dress, needsTile, suggestTile, draw, raster, toSVG, onPaper, svgOnPaper, runChecks, autoPlan, makeStrictDecoder, makeWasmDecoder } from './index.js';
+import { dress, needsTile, canGoBare, suggestTile, draw, raster, toSVG, onPaper, svgOnPaper, runChecks, autoPlan, makeStrictDecoder, makeWasmDecoder } from './index.js';
 import decodeQR from '../vendor/qr/decode.js';
 
 const $ = (id) => document.getElementById(id);
@@ -77,7 +77,7 @@ async function make(style) {
   if (id !== runs[style]) return;
   let next;
   try {
-    const link = $('link').value, detail = Number(choice('detail'));
+    const link = $('link').value, detail = Number(choice('detail')) || undefined;
     const opts = style === 'full' ? { detail } : { shape: 'inside', detail, ...(part >= 0 && { spread: 'part', section: part }) };
     const best = await autoPlan(dress(image, style, tileOptions()), link, opts, readers, nextFrame);
     if (id !== runs[style]) return;
@@ -161,6 +161,7 @@ function showTiles() {
     list.push(b);
   };
   add(solid ? 'Logo as it is' : 'Suggested', null);
+  if (!solid && canGoBare(image)) add('Logo as it is', false);
   for (const [label, c] of [['Brand colour', s.brand], ['White', '#FFFFFF'], ['Pale', '#F0EEE6'], ['Black', '#141414']]) add(label, c, c);
   const own = document.createElement('label'), pick = document.createElement('input');
   const custom = tile && !list.some((b) => b.getAttribute('aria-pressed') === 'true');
@@ -170,7 +171,7 @@ function showTiles() {
   own.append(pick);
   if (document.activeElement?.type === 'color') return; // the picker is open
   $('tiles').replaceChildren(...list, own);
-  $('marks').hidden = solid && tile === null;
+  $('marks').hidden = tile === false || (solid && tile === null);
 }
 
 /** One button per letter, tile or side, drawn from the logo itself. */

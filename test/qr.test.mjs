@@ -97,7 +97,7 @@ test('one part or the whole wordmark can carry the code', async () => {
 });
 
 test('every logo gets a full look, on a tile only when it is not already a solid shape', async () => {
-  const { needsTile, suggestTile } = await import('../src/index.js');
+  const { needsTile, suggestTile, dress } = await import('../src/index.js');
   const load = (n) => readImage(`samples/logos/${n}.png`);
   assert.equal(needsTile(load('monogram')), true);
   assert.equal(needsTile(load('roastery')), false);
@@ -106,10 +106,32 @@ test('every logo gets a full look, on a tile only when it is not already a solid
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++)
     if (Math.min(x, y, S - 1 - x, S - 1 - y) < 60) framed.data.fill(20, (y * S + x) * 4, (y * S + x) * 4 + 3);
   assert.equal(needsTile(framed), true);
+  // Solid, but so wide that the code would span only half of it.
+  const wide = { width: 900, height: 480, data: new Uint8ClampedArray(900 * 480 * 4) };
+  for (let y = 0; y < 480; y++) for (let x = 0; x < 900; x++)
+    if (((x - 450) / 440) ** 2 + ((y - 240) / 230) ** 2 < 1) wide.data.set([20, 60, 160, 255], (y * 900 + x) * 4);
+  assert.equal(needsTile(wide), true);
+  assert.equal(needsTile(load('heart')), false);
+  // ok(), not equal(): a failed equal() prints both pictures and runs out of memory.
+  assert.ok(dress(wide, 'full', false) === wide, 'a solid shape may go without');
+  assert.equal(needsTile(dress(load('monogram'), 'full', false)), false, 'an open mark still gets a tile');
   assert.deepEqual(suggestTile(load('monogram')), { colour: '#0B6B4F', mark: '#FFFFFF', brand: '#0B6B4F' });
   const r = await generate('samples/logos/monogram.png', 'example.com/menu', { size: 600, style: 'full' });
   assert.equal(r.plan.mode, 'badge');
   assert.ok(r.checks.filter((c) => c.ok).length >= r.checks.length - 1);
+});
+
+test('stronger error correction is used only when a logo needs it, and never by overruling a choice', async () => {
+  const full = (n, o) => generate(`samples/logos/${n}.png`, 'example.com/menu', { size: 400, style: 'full', ...o });
+  const easy = await full('wordmark');
+  assert.equal(easy.plan.qr.level, 'M');
+  assert.equal(easy.plan.qr.version, 5);
+  assert.ok(easy.plan.clarity > 0.85, `artwork kept: ${easy.plan.clarity}`);
+  assert.equal((await full('heart')).plan.qr.level, 'Q');
+  assert.equal((await full('heart', { level: 'M' })).plan.qr.level, 'M');
+  // A link that would need smaller squares at Q stays at M.
+  const long = await generate('samples/logos/heart.png', 'example.com/' + 'x'.repeat(66), { size: 400, style: 'full' });
+  assert.equal(long.plan.qr.level, 'M');
 });
 
 test('the inside look adds nothing outside the mark and keeps every timing cell', async () => {

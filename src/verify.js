@@ -24,6 +24,21 @@ export const PHONE = [
   { id: 'dim', size: 850, dim: true, tilt: -2 },
 ];
 
+/**
+ * Harder than CHECKS: far away, badly focused, small in the frame. Nearly every design passes
+ * CHECKS, so these are what tells a sturdy code from a fragile one.
+ */
+export const TOUGH = [
+  { id: 'mid', size: 850, blur: 0.0014, tilt: -7 },
+  { id: 'far', size: 620, blur: 0.0018, tilt: 3 },
+  { id: 'far500', size: 500, blur: 0.0016, tilt: 4 },
+  { id: 'far420', size: 420, blur: 0.0016, tilt: -5 },
+  { id: 'far360', size: 360, blur: 0.0018, tilt: 3 },
+  { id: 'far300', size: 300, blur: 0.0018, tilt: -3 },
+  { id: 'soft', size: 800, blur: 0.0035, tilt: 6 },
+  { id: 'softer', size: 800, blur: 0.005, tilt: -4 },
+];
+
 /** Put the artwork on a page and degrade it. Returns opaque RGBA. */
 export function scene(img, { size, blur = 0, tilt = 0, dim = false }, page = 255) {
   const k = size / Math.max(img.width, img.height);

@@ -1,5 +1,5 @@
-import { plan, analyse, draw, raster, toSVG, onPaper, svgOnPaper, normaliseLink } from './compose.js';
-import { check, CHECKS, PHONE, makeStrictDecoder, makeWasmDecoder } from './verify.js';
+import { plan, DETAIL, analyse, draw, raster, toSVG, onPaper, svgOnPaper, normaliseLink } from './compose.js';
+import { check, CHECKS, PHONE, TOUGH, makeStrictDecoder, makeWasmDecoder } from './verify.js';
 import { onTile, suggestTile, pairWith } from './tile.js';
 export { onTile, suggestTile, plan, analyse, draw, raster, toSVG, onPaper, svgOnPaper, normaliseLink, check, CHECKS, makeStrictDecoder, makeWasmDecoder };
 
@@ -24,6 +24,22 @@ async function lightest(p, readers, steps = STEPS) {
   return best;
 }
 
+/**
+ * Level Q repairs more damage than M but leaves less padding, so the artwork breaks up more.
+ * Use it only when the tough photographs say this logo needs it.
+ */
+async function sturdier(best, image, link, opts, readers, pause) {
+  const count = async (r) => (await check(raster(r.plan, draw(r.plan, r.strength), 1200), r.plan.text, readers, TOUGH)).reduce((n, c) => n + c.reads, 0);
+  await pause();
+  const now = await count(best);
+  if (now === TOUGH.length * readers.length) return best;
+  const p = plan(image, link, { ...opts, detail: best.plan.qr.version, level: 'Q' });
+  if (p.qr.version > best.plan.qr.version) return best; // a long link: smaller squares would undo the gain
+  await pause();
+  const q = await trial(p, best.strength, readers);
+  return q.reads >= best.reads && (await count(q)) > now ? q : best;
+}
+
 /** Plan, try the options, keep the best. Resolves to { plan, strength, checks }. */
 export async function autoPlan(image, link, opts, readers, pause = () => {}) {
   const first = plan(image, link, opts);
@@ -41,7 +57,7 @@ export async function autoPlan(image, link, opts, readers, pause = () => {}) {
     }
     return trial(top.p, 0.5, readers);
   }
-  for (let detail = opts.detail ?? 6; detail >= 4; detail--) {
+  for (let detail = opts.detail ?? DETAIL; detail >= 4; detail--) {
     await pause();
     const p = best ? plan(image, link, { ...opts, detail }) : first;
     if (best && p.qr.version >= best.plan.qr.version) break;
@@ -50,7 +66,7 @@ export async function autoPlan(image, link, opts, readers, pause = () => {}) {
     if (!best || r.reads > best.reads || (r.reads === best.reads && r.strength < best.strength - 0.25)) best = r;
     if (best.reads >= best.full - 1 && best.strength <= 0.6) break;
   }
-  return best;
+  return opts.level ? best : sturdier(best, image, link, opts, readers, pause);
 }
 
 /**
@@ -61,11 +77,15 @@ export async function autoPlan(image, link, opts, readers, pause = () => {}) {
  */
 export const STYLES = ['full', 'inside'];
 // Rings, frames and shapes with a mostly pale face have too little solid colour to carry a code.
-export const needsTile = (image) => { const a = analyse(image); return a.kind !== 'badge' || a.holes > 0.3 || a.pale > 0.35; };
+// Wide or awkward shapes have the colour but leave the code so small that a phone struggles.
+export const needsTile = (image) => { const a = analyse(image); return a.kind !== 'badge' || a.holes > 0.3 || a.pale > 0.35 || a.room < 0.52; };
+
+/** Solid shapes can go without a tile. An open mark has nowhere to put a full code. */
+export const canGoBare = (image) => { const a = analyse(image); return a.kind === 'badge' && a.holes <= 0.3 && a.pale <= 0.35; };
 
 /** The artwork a style starts from. tile: { colour, mark, share } to choose, false for none. */
 export function dress(image, style, tile) {
-  if (style === 'inside' || tile === false) return image;
+  if (style === 'inside' || (tile === false && canGoBare(image))) return image;
   if (!tile && !needsTile(image)) return image;
   return onTile(image, { ...(tile?.colour ? pairWith(image, tile.colour) : suggestTile(image)), ...tile });
 }

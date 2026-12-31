@@ -51,6 +51,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process
   -o, --out FILE    where to save, .png or .svg
 
 Full:    --tile "#0053E2"  tile colour    --mark "#FFFFFF"  redraw the logo in one colour
+         --tile none       use the logo's own shape, even when a tile would scan better
          --fill 0.62       how much of the tile the logo spans
 Inside:  --part 1          use this letter or tile, in reading order
 Both:    --post            white square, ready for X or Instagram
@@ -64,7 +65,7 @@ Expert:  --detail 4-20  --strength 0-1  --level L|M|Q|H  --shape auto|inside|out
   if (v.spread) opts.spread = v.spread;
   if (v.part) { opts.spread = 'part'; opts.section = Number(v.part) - 1; }
   for (const k of ['detail', 'strength', 'size']) if (v[k] !== undefined) opts[k] = Number(v[k]);
-  const tile = v.tile || v.mark || v.fill ? { ...(v.tile && { colour: v.tile }), ...(v.mark && { mark: v.mark }), ...(v.fill && { share: Number(v.fill) }) } : undefined;
+  const tile = v.tile === 'none' ? false : v.tile || v.mark || v.fill ? { ...(v.tile && { colour: v.tile }), ...(v.mark && { mark: v.mark }), ...(v.fill && { share: Number(v.fill) }) } : undefined;
   // --shape is the expert route and skips the two ready-made styles.
   const style = v.style || (v.shape ? null : v.tile || v.mark || v.fill ? 'full' : v.part ? 'inside' : 'both');
   if (style && style !== 'both' && !STYLES.includes(style)) { console.error(`--style must be full, inside or both, not "${style}"`); process.exit(2); }

@@ -52,6 +52,9 @@ def frame(path, width, blur, tilt, turn, light, seed):
 
 SHOTS = [(w, bl, t, r, l) for w in (450, 650, 900, 1300) for bl, t, r, l in
          ((.8, .02, 3, .95), (1.2, .06, -8, .8), (1.7, .1, 14, .65))]
+# Harder ones: tiny in the frame, steeply turned, soft focus, near dark.
+SHOTS += [(330, .7, .02, 4, .9), (380, .9, .05, -10, .8), (520, 1.5, .04, 25, .4),
+          (750, 2.4, .08, -20, .5), (1000, 3, .03, 8, .35), (600, 1, .12, 10, .7)]
 
 def main(folder, links, models=None):
     links, wc = json.load(open(links)), None

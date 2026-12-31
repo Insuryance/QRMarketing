@@ -69,7 +69,7 @@ node bin/qrlogo.mjs examples/logos/google.png  https://google.com   -o google-qr
 node bin/qrlogo.mjs examples/logos/dominos.png https://dominos.com  -o dominos-qr.png --post
 node bin/qrlogo.mjs examples/logos/meta.png    https://www.meta.com -o meta-qr.png    --post --style both --tile "#0064E0"
 node bin/qrlogo.mjs examples/logos/amazon.png  https://amazon.com   -o amazon-qr.png  --post --style both --tile "#232F3E"
-node bin/qrlogo.mjs examples/logos/walmart.png https://walmart.com  -o walmart-qr.png --post --style both --tile "#0053E2" --fill 0.72
+node bin/qrlogo.mjs examples/logos/walmart.png https://walmart.com  -o walmart-qr.png --post --style both --tile "#0053E2" --fill 0.72 --level Q
 ```
 
 ### Command line options
@@ -81,7 +81,7 @@ node bin/qrlogo.mjs examples/logos/walmart.png https://walmart.com  -o walmart-q
 | `--post` | White square, ready for X or Instagram | off |
 | `--paper` | White margin that follows the logo's shape | off |
 | `--size` | Longer side in pixels | `1600` |
-| `--tile` | Full: background colour, such as `"#0053E2"` | suggested from the logo |
+| `--tile` | Full: background colour, such as `"#0053E2"`. `none` keeps a solid logo's own shape | suggested from the logo |
 | `--mark` | Full: redraws the logo in one colour, such as `"#FFFFFF"` | changed only if it would fade into the tile |
 | `--fill` | Full: how much of the tile the logo spans | `0.62` |
 | `--part` | Inside: use this letter or tile, `1`, `2`, ... in reading order | the best spot |
@@ -90,9 +90,9 @@ node bin/qrlogo.mjs examples/logos/walmart.png https://walmart.com  -o walmart-q
 
 | Option | What it does | Default |
 |---|---|---|
-| `--detail` | QR version, 4 to 20. Higher means finer squares | `6` |
+| `--detail` | QR version, 4 to 20. Higher means finer squares: a clearer logo, a harder scan | `5` full, up to `6` inside |
 | `--strength` | 0 (clearest logo) to 1 (easiest scan) | chosen by scan checks |
-| `--level` | Error correction `L`, `M`, `Q`, `H` (full look) | `M` |
+| `--level` | Error correction `L`, `M`, `Q`, `H` (full look) | `M`, or `Q` when the logo needs it |
 | `--shape` | Skips the two looks: `auto`, `inside`, `outline`, `circle`, `square` | off |
 | `--spread` | With `--style inside`: `whole` puts a code in every part. Several codes compete, so it scans less surely | `auto` |
 
@@ -154,10 +154,10 @@ The same test on codes inside a logo's strokes (the two OpenCV readers, 12 photo
 
 1. **Never damage the markers, the alignment mark or the timing lines.** They must land on solid ink.
 2. **Square markers.** Rounding their corners is the quickest way to lose strict readers.
-3. **Whole cells, not dots.** They may shrink to about 80% over the artwork, not less.
+3. **Whole cells, not dots.** They may shrink to about 90% over the artwork, not less.
 4. **A clear border, one cell wide,** all the way round. Decoration can start outside it.
 5. **Big cells beat clever ones.** Use the smallest version that fits. Short links help.
-6. **Put the logo in the padding, not in the error correction.** Error correction is for dirt, glare and creases.
+6. **Put the logo in the padding, not in the error correction.** Error correction is for dirt, glare and creases. A stronger level survives more of those but leaves less padding, so the artwork breaks up. Use it only for logos that need it.
 7. **One code per picture.** Several codes compete for the camera's attention.
 8. **Brightness, not colour.** Dark ink on a light background, and one tone of ink under the code, not two.
 9. **Judge by strict readers, then by a real phone.** A pass from a forgiving scanner proves little.
@@ -166,25 +166,27 @@ The same test on codes inside a logo's strokes (the two OpenCV readers, 12 photo
 
 1. **Look at the logo.** `analyse()` in `src/compose.js` decides whether it is a solid shape or an open mark.
 2. **Spare capacity.** `src/qr.js` uses the part of a QR that readers skip. Everything after the link is padding, so those bits are free to choose. Gaussian elimination over the Reed-Solomon code picks values that put dark and light cells where we want them, without spending error correction.
-3. **Full logo.** A solid shape is used as it is. Anything else, including rings, frames and shapes with a mostly pale face, goes on a tile whose colour `src/tile.js` suggests from the logo. The code fills the shape, and cells are drawn only where the code disagrees with the artwork.
+3. **Full logo.** A solid shape is used as it is. Anything else, including rings, frames and shapes with a mostly pale face, goes on a tile whose colour `src/tile.js` suggests from the logo. So does a solid shape where the code would span less than about half the width, such as two overlapping circles. The code fills the shape, and cells are drawn only where the code disagrees with the artwork.
 4. **Inside the logo.** `src/inside.js` searches orientations, sizes and positions for a spot where the corner markers, the timing lines and the link itself all land on solid ink of one tone. Spare capacity blanks every cell outside the ink. `src/strokes.js` then weaves the same cells through the rest of the mark on the same grid, with a solid rim, so it reads as one piece with a crisp outline. On a solid shape the main colour is the ink and the artwork is left untouched. Host names may travel in capitals, which browsers treat the same, because that packs tighter.
-5. **Checks.** `src/verify.js` views the finished logo straight on, small, out of focus, tilted and in dim light with two readers: ZXing, and the stricter `@paulmillr/qr`. A check passes only when both read it. For lettering, several positions are photographed and the one read most often wins.
+5. **Checks.** `src/verify.js` views the finished logo straight on, small, out of focus, tilted and in dim light with two readers: ZXing, and the stricter `@paulmillr/qr`. A check passes only when both read it. For lettering, several positions are photographed and the one read most often wins. For a full look, eight tougher photographs then decide whether this logo needs stronger error correction.
 
 ## Tested
 
 `npm test` covers the encoder, the sample logos and the rule that a wordmark's code stays inside its letters.
 
-`test/phone_bench.py` photographs each whole logo 12 ways with 8 scanners. Four are forgiving (ZXing, ZBar, jsQR, WeChat's) and four strict (`@paulmillr/qr`, two from OpenCV, BoofCV):
+`test/phone_bench.py` photographs each whole logo 18 ways with 8 scanners. Four are forgiving (ZXing, ZBar, jsQR, WeChat's) and four strict (`@paulmillr/qr`, two from OpenCV, BoofCV):
 
-| Strict readers, of 48 | Full logo | Inside the logo |
+| Strict readers, of 72 | Full logo | Inside the logo |
 |---|---|---|
-| Google | 41 | 41 |
-| Meta | 47 | 33 |
-| Domino's | 42 | 39 |
-| Amazon | 46 | 32 |
-| Walmart | 45 | 19 |
-| Solid sample logos (heart, shield, orbit, coffee, leaf) | 40 to 45 | 30 to 47 |
-| Thin wordmark sample | 47 | 9 |
+| Google | 72 | 57 |
+| Meta | 71 | 39 |
+| Domino's | 64 | 60 |
+| Amazon | 71 | 50 |
+| Walmart | 70 | 19 |
+| Solid sample logos (heart, shield, orbit, coffee, leaf) | 59 to 70 | 36 to 71 |
+| Thin wordmark sample | 72 | 9 |
+
+What was changed to get here, why, and what was tried and dropped is in [CHANGELOG.md](CHANGELOG.md).
 
 A full look is dependable for any logo. An inside look depends on how much solid ink the logo has: the code is small, so the simulated distant shots miss it first. Show it large.
 
@@ -218,6 +220,7 @@ index.html, src/app.js   the web app
 src/                     engine (no dependencies, runs in browser and Node)
 bin/                     command line, sample generator
 test/                    tests and scan benchmark
+CHANGELOG.md             every change, its reason and its measured effect
 vendor/                  readers used for the scan checks: ZXing (Apache 2.0, MIT) and @paulmillr/qr (MIT or Apache 2.0)
 samples/                 invented logos and their codes
 examples/                the five brand demos above, with the logos they were made from

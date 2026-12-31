@@ -77,7 +77,9 @@ export function analyse(image) {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!open[y * W + x]) { shape++; if (clear(x, y)) gap++; }
   const fits = orient(image, 'auto', 41);
   const kind = fits.logo.shape === 'outline' ? 'badge' : ink > solid * 0.35 ? 'strokes' : 'light';
-  const out = { kind, src, box, holes: gap / (shape || 1), pale: 1 - ink / (solid || 1), ink: ink / (box.w * box.h), tone: tone / (ink || 1) };
+  const out = { kind, src, box, holes: gap / (shape || 1), pale: 1 - ink / (solid || 1), ink: ink / (box.w * box.h), tone: tone / (ink || 1),
+    // How wide a code can be, as a share of the logo's longer side.
+    room: fits.spot.side / Math.max(fits.frame?.w ?? fits.logo.art.width, fits.frame?.h ?? fits.logo.art.height) };
   analysed.set(image, out);
   return out;
 }
@@ -93,16 +95,19 @@ function planInside(image, text, opts) {
     qr: first.code.qr, N: first.N, mod: first.mod, choices: found.layouts.length, stray: codes.reduce((n, g) => n + g.code.stray.size, 0) };
 }
 
+/** Starting version of a full look. Coarser squares read better; at 4 the artwork breaks up. */
+export const DETAIL = 5;
+
 /** Work that does not depend on how strongly the QR is drawn. */
-export function plan(image, link, { shape = 'auto', level = 'M', detail = 6, pick = 0, spread = 'auto', section = 0 } = {}) {
+export function plan(image, link, { shape = 'auto', level = 'M', detail, pick = 0, spread = 'auto', section = 0 } = {}) {
   const text = normaliseLink(link);
   const { kind } = analyse(image);
   if (shape === 'inside' || (shape === 'auto' && kind === 'strokes')) {
-    const p = planInside(image, text, { detail, pick, spread, section });
+    const p = planInside(image, text, { detail: detail ?? 6, pick, spread, section });
     if (p) return p;
     if (shape === 'inside') throw new Error('The strokes of this logo are too thin to hold a code. Try Auto, Circle or Square.');
   }
-  const version = minVersion(text, level, Math.min(MAX_VERSION, detail));
+  const version = minVersion(text, level, Math.min(MAX_VERSION, detail ?? DETAIL));
   const N = version * 4 + 17;
   const { logo, frame, spot } = orient(image, shape, N);
   const pal = palette(logo.art, logo.mask);
@@ -193,8 +198,11 @@ export function plan(image, link, { shape = 'auto', level = 'M', detail = 6, pic
   let same = 0, total = 0;
   for (let i = 0; i < N * N; i++) if (!qr.kind[i]) { total++; if (qr.dark[i] === want[i]) same++; }
   const extent = frame ? { w: frame.w, h: frame.h } : { w: W, h: H };
+  // How much of the artwork survives, 0 to 1. Cells on letters and edges count, plain areas do not.
+  let kept = 0, art = 0;
+  for (let i = 0; i < N * N; i++) if (!qr.kind[i]) { const f = at(i % N, (i / N) | 0).focus; art += f; if (qr.dark[i] === want[i]) kept += f; }
   return { mode: 'badge', kind, text, link: text, logo, frame, extent, pal, qr, N, mod, ox, oy, cells, bounds: { cols0, rows0, cols1, rows1, gw, gh }, inkAt,
-    agreement: same / total };
+    agreement: same / total, clarity: art ? kept / art : 1 };
 }
 
 /**
@@ -236,8 +244,8 @@ export function draw(p, strength) {
     const mild = gap < 45 && c.sd < 14;
     const fill = mild ? toGray(c.rgb, dark ? Math.max(0, dMax - 12) : Math.min(255, lMin + 12)) : dark ? c.ink || pal.dark : pal.light;
     if (!inQR) { items.push({ t: 'dot', x: c.x + 0.5, y: c.y + 0.5, r: 0.36 + 0.08 * strength, fill }); continue; }
-    // Readers sample cells, not dots: fill them on plain areas, ease off a little over the artwork.
-    const full = 0.9 + 0.1 * strength, over = 0.7 + 0.2 * strength;
+    // Readers sample cells, not dots: fill them on plain areas, ease off a touch over the artwork.
+    const full = 0.9 + 0.1 * strength, over = 0.9;
     const s = forced ? Math.max(0.92, full) : full + (over - full) * Math.min(1, c.focus * 1.5);
     items.push({ t: 'box', x: c.x + 0.5 - s / 2, y: c.y + 0.5 - s / 2, s, r: 0.1, fill });
   }
